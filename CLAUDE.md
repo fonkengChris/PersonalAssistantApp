@@ -78,6 +78,7 @@ These override the spec's data model table:
 - **bills:** `amount_pence` (integer) + `currency`; `frequency` (monthly | quarterly | annual | custom) with `interval_months` for custom.
 - **payday_cover:** `user_id`, `account_id`, `period_start` (payday), `covered_at`. Records the "covered" tick per account per pay period.
 - **bank_holidays:** cached GOV.UK feed (`date`, `division`, `title`). Global, not user-scoped.
+- **bank_accounts:** the spec's `accounts` table is named `bank_accounts`, because Better Auth already owns a table called `account` (sign-in methods).
 - **scheduler_runs:** `job`, `started_at`, `finished_at`, `status`, `error`. Global; used to log runs and surface missed ones.
 
 ## Rules the code must follow

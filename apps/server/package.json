@@ -7,18 +7,27 @@
     "./app": "./src/app.ts"
   },
   "scripts": {
-    "dev": "bun --watch src/index.ts",
+    "dev": "bun --env-file=../../.env --watch src/index.ts",
     "start": "bun src/index.ts",
     "build": "bun build src/index.ts --target bun --outdir dist",
-    "test": "bun test",
-    "typecheck": "tsc -p tsconfig.json"
+    "test": "bun --env-file=../../.env --env-file=../../.env.test test",
+    "typecheck": "tsc -p tsconfig.json",
+    "db:generate": "bun --env-file=../../.env run drizzle-kit generate",
+    "db:migrate": "bun --env-file=../../.env src/db/migrate.ts",
+    "db:seed": "bun --env-file=../../.env src/db/seed.ts",
+    "db:studio": "bun --env-file=../../.env run drizzle-kit studio"
   },
   "dependencies": {
     "@pa/shared": "workspace:*",
-    "hono": "4.13.23"
+    "drizzle-orm": "0.45.4",
+    "hono": "4.13.23",
+    "pg": "8.23.1",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/bun": "1.4.5",
+    "@types/pg": "8.23.1",
+    "drizzle-kit": "0.31.11",
     "typescript": "7.0.2"
   }
 }

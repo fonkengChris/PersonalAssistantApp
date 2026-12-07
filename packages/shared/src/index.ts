@@ -1,4 +1,6 @@
+export * from "./defaults";
+
 export const APP_NAME = "Personal Assistant";
 
-/** Shape of GET /api/hello. Replaced by real schemas from Stage 1 on. */
+/** Shape of GET /api/hello. */
 export type HelloResponse = { message: string };

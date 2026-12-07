@@ -27,4 +27,30 @@ packages/shared  Shared types, schemas and planner logic
 | `bun run format`    | Fix lint and formatting                                                        |
 | `bun run typecheck` | Type-check every package                                                       |
 
-Copy `.env.example` to `.env` before running.
+Copy `.env.example` to `.env` and `.env.test.example` to `.env.test` before running.
+
+## Local database
+
+Development uses a natively installed PostgreSQL (no Docker). Production uses Render Postgres on the same major version (19).
+
+The app connects over the local Unix socket as your own OS user, so no password or extra role is needed:
+
+```sh
+createdb pa_dev
+createdb pa_test
+bun run db:migrate   # apply migrations to pa_dev
+bun run db:seed      # fake user (dev@example.com), 24 people, 9 bills; safe to re-run
+```
+
+`pa_test` is wiped and rebuilt by the database tests on every `bun run test`. Never point `TEST_DATABASE_URL` at a database you care about.
+
+If your role can't create databases, run `sudo -u postgres createuser --createdb $USER` once.
+
+| Command               | What it does                                                         |
+| --------------------- | -------------------------------------------------------------------- |
+| `bun run db:generate` | Create a migration from schema changes (`apps/server/src/db/schema`) |
+| `bun run db:migrate`  | Apply pending migrations                                             |
+| `bun run db:seed`     | Replace the seed user's data with fresh fake data                    |
+| `bun run db:studio`   | Browse the data in Drizzle Studio                                    |
+
+Migrations live in `apps/server/drizzle/` and are committed. Never edit an applied migration; generate a new one.

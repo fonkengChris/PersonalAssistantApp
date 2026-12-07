@@ -13,7 +13,11 @@
     "lint": "biome check .",
     "format": "biome check --write .",
     "typecheck": "bun run --filter '*' typecheck",
-    "prepare": "lefthook install"
+    "prepare": "lefthook install",
+    "db:generate": "bun run --filter '@pa/server' db:generate",
+    "db:migrate": "bun run --filter '@pa/server' db:migrate",
+    "db:seed": "bun run --filter '@pa/server' db:seed",
+    "db:studio": "bun run --filter '@pa/server' db:studio"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

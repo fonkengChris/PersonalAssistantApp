@@ -1,7 +1,6 @@
 import { app } from "./app";
+import { env } from "./env"; // validates the environment first; throws if anything is missing
 
-const port = Number(process.env.PORT ?? 3000);
+console.log(`Server listening on http://localhost:${env.PORT} (${env.NODE_ENV})`);
 
-console.log(`Server listening on http://localhost:${port}`);
-
-export default { port, fetch: app.fetch };
+export default { port: env.PORT, fetch: app.fetch };
