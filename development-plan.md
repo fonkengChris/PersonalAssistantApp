@@ -280,8 +280,8 @@ Bills come before people: they are simpler, the stakes (money) are higher, and t
 - [x] Stage 1: Database and schema
 - [x] Stage 2: Authentication and user scoping
 - [x] Stage 3: App skeleton and CI
-- [ ] Stage 4: Accounts and bills
-- [ ] Stage 5: Installable app and push
+- [x] Stage 4: Accounts and bills
+- [x] Stage 5: Installable app and push
 - [ ] Stage 6: Scheduler
 - [ ] Stage 7: Payday plan and bill extras
 - [ ] Stage 8: Weekly email digest

@@ -1,10 +1,16 @@
 import { expect, test } from "bun:test";
-import { parseEnv } from "./env";
+import { parseEnv, pushConfig } from "./env";
 
 const valid = {
   DATABASE_URL: "postgresql:///x",
   BETTER_AUTH_SECRET: "x".repeat(32),
   BETTER_AUTH_URL: "http://localhost:5173",
+};
+
+const vapid = {
+  VAPID_PUBLIC_KEY: "public",
+  VAPID_PRIVATE_KEY: "private",
+  VAPID_SUBJECT: "mailto:me@example.com",
 };
 
 test("parseEnv applies defaults", () => {
@@ -31,6 +37,30 @@ test("production requires https and an invite list", () => {
     ...prod,
     BETTER_AUTH_URL: "https://pa.example.com",
     SIGNUP_ALLOWLIST: "me@example.com",
+    ...vapid,
   });
   expect(ok.NODE_ENV).toBe("production");
+});
+
+test("push is off without VAPID keys, and needs both keys and a subject to be on", () => {
+  expect(pushConfig(parseEnv(valid))).toBeNull();
+  expect(pushConfig(parseEnv({ ...valid, ...vapid }))).toEqual({
+    publicKey: "public",
+    privateKey: "private",
+    subject: "mailto:me@example.com",
+  });
+  expect(() => parseEnv({ ...valid, VAPID_PUBLIC_KEY: "public" })).toThrow(/VAPID_PRIVATE_KEY/);
+  expect(() => parseEnv({ ...valid, ...vapid, VAPID_SUBJECT: "me@example.com" })).toThrow(
+    /VAPID_SUBJECT/,
+  );
+});
+
+test("production requires push", () => {
+  const prod = {
+    ...valid,
+    NODE_ENV: "production",
+    BETTER_AUTH_URL: "https://pa.example.com",
+    SIGNUP_ALLOWLIST: "me@example.com",
+  };
+  expect(() => parseEnv(prod)).toThrow(/VAPID_PUBLIC_KEY/);
 });

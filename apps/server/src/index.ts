@@ -1,5 +1,5 @@
 import * as Sentry from "@sentry/bun";
-import { parseEnv } from "./env";
+import { parseEnv, pushConfig } from "./env";
 
 const env = parseEnv(); // throws, listing every problem, if the environment is incomplete
 
@@ -18,11 +18,14 @@ const { createAuth } = await import("./auth");
 const { createDb } = await import("./db/client");
 const { serveWebApp } = await import("./static");
 const { ensureBankHolidays } = await import("./bank-holidays");
+const { createPusher } = await import("./push");
 
 const { db } = createDb(env.DATABASE_URL);
 const auth = createAuth(db, env);
 void ensureBankHolidays(db); // first start only; in the background, never blocks or crashes
-const app = createApp({ db, auth });
+const push = pushConfig(env);
+if (!push) console.warn("Push notifications are off: set VAPID keys (`bun run push:keys`).");
+const app = createApp({ db, auth, pusher: push && createPusher(push) });
 if (env.WEB_DIST_DIR) serveWebApp(app, env.WEB_DIST_DIR);
 
 console.log(`Server listening on port ${env.PORT} (${env.NODE_ENV})`);

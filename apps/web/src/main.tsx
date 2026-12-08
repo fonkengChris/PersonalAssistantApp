@@ -1,8 +1,10 @@
+import { registerSW } from "virtual:pwa-register";
 import * as Sentry from "@sentry/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { captureInstallPrompt } from "./lib/install";
 import { sessionQuery } from "./lib/queries";
 import { queryClient, setSignedOutHandler } from "./lib/query-client";
 import { routeTree } from "./routeTree.gen";
@@ -42,6 +44,10 @@ const dark = window.matchMedia("(prefers-color-scheme: dark)");
 const applyTheme = () => document.documentElement.classList.toggle("dark", dark.matches);
 applyTheme();
 dark.addEventListener("change", applyTheme);
+
+// Service worker: offline app shell and push. Updates apply on the next open.
+registerSW({ immediate: true });
+captureInstallPrompt();
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element");

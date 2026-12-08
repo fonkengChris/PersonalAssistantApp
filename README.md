@@ -53,6 +53,20 @@ adb reverse tcp:5173 tcp:5173   # phone's localhost:5173 -> this computer
 
 Open `http://localhost:5173` in Chrome on the phone. Because it's `localhost`, the phone treats it as secure: sign-in, passkeys, installing the app and push all work. `adb pair` lets this work over Wi-Fi.
 
+## Installing the app and notifications
+
+The web app is installable (manifest + service worker in `apps/web/src/sw.ts`, via vite-plugin-pwa). The service worker also runs under `bun dev`, so you can install from the dev server: Chrome's menu > "Install app" (or "Add to Home screen" on Android), or the Install card in Settings.
+
+Push needs a VAPID key pair in `.env`:
+
+```sh
+bun run push:keys    # prints VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY; paste them into .env
+```
+
+Set `VAPID_SUBJECT=mailto:<your email>`, restart `bun dev`, then in Settings tap "Turn on for this device" and "Send a test notification". Without keys, push is simply off. Keep one pair per environment: a new pair means every device has to turn notifications on again. Subscriptions the push service reports gone (404/410) are deleted automatically.
+
+App icons are generated from `apps/web/public/icon.svg` with `bun run --filter @pa/web icons`.
+
 ## Deploying (Render), from Stage 18
 
 One Docker web service serves the web app and `/api`, with Render Postgres 19 (`render.yaml`). Pushes to `main` run GitHub Actions; Render deploys only when they pass, running migrations first (`preDeployCommand`).
@@ -94,5 +108,6 @@ If your role can't create databases, run `sudo -u postgres createuser --createdb
 | `bun run db:seed`     | Replace the seed user's data with fresh fake data                    |
 | `bun run db:studio`   | Browse the data in Drizzle Studio                                    |
 | `bun run db:holidays` | Refresh the cached UK bank holidays (GOV.UK feed)                    |
+| `bun run push:keys`   | Print a new VAPID key pair for Web Push                              |
 
 Migrations live in `apps/server/drizzle/` and are committed. Never edit an applied migration; generate a new one.

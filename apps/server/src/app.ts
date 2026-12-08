@@ -8,17 +8,22 @@ import type { Db } from "./db/client";
 import { userSettings } from "./db/schema";
 import { forUser } from "./db/scoped";
 import type { AppEnv } from "./http";
+import type { Pusher } from "./push";
 import { accountRoutes } from "./routes/accounts";
 import { billRoutes } from "./routes/bills";
 import { circleRoutes } from "./routes/circles";
+import { pushRoutes } from "./routes/push";
 
 export function createApp({
   db,
   auth,
   clock = () => new Date(),
+  pusher = null,
 }: {
   db: Db;
   auth: Auth;
+  /** Web Push sender; null leaves push off. */
+  pusher?: Pusher | null;
   /** Source of "now"; tests pass a fixed one. */
   clock?: () => Date;
 }) {
@@ -30,6 +35,7 @@ export function createApp({
     c.set("user", { id, name, email });
     c.set("scoped", forUser(db, id));
     c.set("now", clock());
+    c.set("pusher", pusher);
     await next();
   });
 
@@ -42,7 +48,8 @@ export function createApp({
     })
     .route("/circles", circleRoutes)
     .route("/accounts", accountRoutes)
-    .route("/bills", billRoutes);
+    .route("/bills", billRoutes)
+    .route("/push", pushRoutes);
 
   // Public routes are registered first, so the auth middleware above never runs for them.
   const api = new Hono()

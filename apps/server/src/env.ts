@@ -28,10 +28,27 @@ const EnvSchema = z
     WEB_DIST_DIR: z.string().default(""),
     /** Set by Render to the deployed commit; tags Sentry events with the release. */
     RENDER_GIT_COMMIT: z.string().default(""),
+    /** Web Push keys from `bun run push:keys`. Both empty = push is off (fine for development). */
+    VAPID_PUBLIC_KEY: z.string().default(""),
+    VAPID_PRIVATE_KEY: z.string().default(""),
+    /** Who push services can contact about this sender: `mailto:you@example.com` or an https URL. */
+    VAPID_SUBJECT: z.string().default(""),
   })
   .refine((e) => e.NODE_ENV !== "production" || e.BETTER_AUTH_URL.startsWith("https://"), {
     path: ["BETTER_AUTH_URL"],
     message: "must be https:// in production",
+  })
+  .refine((e) => !e.VAPID_PUBLIC_KEY === !e.VAPID_PRIVATE_KEY, {
+    path: ["VAPID_PRIVATE_KEY"],
+    message: "set both VAPID keys, or neither (run `bun run push:keys`)",
+  })
+  .refine((e) => !e.VAPID_PUBLIC_KEY || /^(mailto:|https:\/\/)/.test(e.VAPID_SUBJECT), {
+    path: ["VAPID_SUBJECT"],
+    message: "must be mailto:you@example.com or an https:// URL when push is on",
+  })
+  .refine((e) => e.NODE_ENV !== "production" || e.VAPID_PUBLIC_KEY !== "", {
+    path: ["VAPID_PUBLIC_KEY"],
+    message: "is required in production (reminders arrive by push)",
   })
   .refine((e) => e.NODE_ENV !== "production" || e.SIGNUP_ALLOWLIST.length > 0, {
     path: ["SIGNUP_ALLOWLIST"],
@@ -48,4 +65,16 @@ export function parseEnv(source: Record<string, string | undefined> = process.en
     throw new Error(`Invalid environment:\n${problems.join("\n")}`);
   }
   return result.data;
+}
+
+export type PushConfig = { publicKey: string; privateKey: string; subject: string };
+
+/** The Web Push settings, or null when push is switched off. */
+export function pushConfig(env: Env): PushConfig | null {
+  if (!env.VAPID_PUBLIC_KEY) return null;
+  return {
+    publicKey: env.VAPID_PUBLIC_KEY,
+    privateKey: env.VAPID_PRIVATE_KEY,
+    subject: env.VAPID_SUBJECT,
+  };
 }

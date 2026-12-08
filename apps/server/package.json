@@ -17,6 +17,7 @@
     "db:seed": "bun --env-file=../../.env src/db/seed.ts",
     "db:studio": "bun --env-file=../../.env run drizzle-kit studio",
     "db:holidays": "bun --env-file=../../.env src/bank-holidays.ts",
+    "push:keys": "bun src/push.ts",
     "auth:tables": "bun --env-file=../../.env src/scripts/auth-tables.ts"
   },
   "dependencies": {
@@ -28,11 +29,13 @@
     "drizzle-orm": "0.45.4",
     "hono": "4.13.23",
     "pg": "8.23.1",
+    "web-push": "4.0.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/bun": "1.4.5",
     "@types/pg": "8.23.1",
+    "@types/web-push": "3.6.4",
     "drizzle-kit": "0.31.11",
     "typescript": "7.0.2"
   }

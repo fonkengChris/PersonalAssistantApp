@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="t">
+  <title id="t">Personal Assistant</title>
+  <!-- Full-bleed background so the maskable crop never shows a transparent edge. -->
+  <rect width="512" height="512" fill="#18181b"/>
+  <!-- Two circles that overlap: staying in touch. -->
+  <circle cx="214" cy="256" r="92" fill="none" stroke="#fafafa" stroke-width="28"/>
+  <circle cx="298" cy="256" r="92" fill="none" stroke="#f59e0b" stroke-width="28"/>
+</svg>

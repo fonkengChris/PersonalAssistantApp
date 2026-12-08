@@ -2,6 +2,7 @@ import { DEFAULTS, localToday } from "@pa/shared";
 import type { Context } from "hono";
 import { userSettings } from "./db/schema";
 import type { Scoped } from "./db/scoped";
+import type { Pusher } from "./push";
 
 export type AppEnv = {
   Variables: {
@@ -10,6 +11,8 @@ export type AppEnv = {
     scoped: Scoped;
     /** The current instant for this request (injectable so tests can fix the clock). */
     now: Date;
+    /** Web Push sender, or null when VAPID keys aren't configured. */
+    pusher: Pusher | null;
   };
 };
 

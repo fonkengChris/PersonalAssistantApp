@@ -36,3 +36,9 @@ services:
         sync: false
       - key: VITE_SENTRY_DSN # web project DSN (optional), baked into the build
         sync: false
+      - key: VAPID_PUBLIC_KEY # `bun run push:keys`; a new pair for production, never the dev one
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT # mailto:your-email
+        sync: false

@@ -1,10 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
+import { InstallCard, NotificationsCard } from "@/components/notifications-card";
 import { Page } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { authClient } from "@/lib/auth-client";
+import { disablePush } from "@/lib/push";
 import { circlesQuery } from "@/lib/queries";
 
 export const Route = createFileRoute("/_app/settings")({ component: Settings });
@@ -24,6 +26,8 @@ function Settings() {
   }
 
   async function signOut() {
+    // Stop this device getting the next person's reminders (shared computers).
+    await disablePush().catch(() => {});
     await authClient.signOut();
     queryClient.clear();
     await navigate({ to: "/sign-in", search: {} });
@@ -31,6 +35,9 @@ function Settings() {
 
   return (
     <Page title="Settings">
+      <NotificationsCard />
+      <InstallCard />
+
       <Card>
         <CardHeader>
           <CardTitle>Circles</CardTitle>

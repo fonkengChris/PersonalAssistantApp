@@ -15,6 +15,9 @@ beforeAll(() => {
   mkdirSync(join(dist, "assets"));
   writeFileSync(join(dist, "index.html"), "<!doctype html><title>PA</title>");
   writeFileSync(join(dist, "assets", "app-abc123.js"), "console.log(1)");
+  writeFileSync(join(dist, "sw.js"), "self.addEventListener('push', () => {})");
+  writeFileSync(join(dist, "manifest.webmanifest"), "{}");
+  writeFileSync(join(dist, "pwa-192x192.png"), "png");
   serveWebApp(app, dist);
 });
 
@@ -37,4 +40,15 @@ test("API routes are not swallowed by the web app", async () => {
   expect(await (await app.request("/api/health")).json()).toEqual({ ok: true });
   const missing = await app.request("/api/nope");
   expect(await missing.text()).not.toContain("<title>PA</title>");
+});
+
+test("the service worker and manifest are always revalidated", async () => {
+  for (const path of ["/sw.js", "/manifest.webmanifest"]) {
+    const res = await app.request(path);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-cache");
+  }
+  const icon = await app.request("/pwa-192x192.png");
+  expect(icon.status).toBe(200);
+  expect(icon.headers.get("cache-control")).toBeNull();
 });
