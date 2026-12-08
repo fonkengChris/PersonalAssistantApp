@@ -1,0 +1,4 @@
+# Stage 11: keep the planner maths well tested. `bun test` fails below 90% coverage.
+[test]
+coverage = true
+coverageThreshold = 0.9

@@ -5,8 +5,10 @@ export * from "./defaults";
 export * from "./money";
 export * from "./payday";
 export * from "./people";
+export * from "./planner";
 export * from "./push";
 export * from "./schemas";
+export * from "./zones";
 
 export const APP_NAME = "Personal Assistant";
 
