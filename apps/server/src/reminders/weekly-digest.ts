@@ -1,6 +1,7 @@
 import {
   addDays,
   DEFAULTS,
+  daysUntilAnnual,
   type HolidaySet,
   type IsoDate,
   isoWeekday,
@@ -10,7 +11,7 @@ import {
   previousAmount,
 } from "@pa/shared";
 import { render } from "@react-email/components";
-import { eq, gte, inArray, lte, ne } from "drizzle-orm";
+import { eq, gte, inArray, isNull, lte, ne } from "drizzle-orm";
 import { createElement } from "react";
 import { loadHolidaySet } from "../bank-holidays";
 import { paydayPlan, paydayRuleFor } from "../bills/payday";
@@ -20,6 +21,7 @@ import {
   billAmountChanges,
   billEvents,
   bills,
+  people,
   remindersSent,
   user,
   userSettings,
@@ -28,6 +30,7 @@ import { allUserIds, forUser, type Scoped } from "../db/scoped";
 import type { Mailer } from "../email/mailer";
 import { unsubscribeUrl } from "../email/unsubscribe";
 import { type DigestData, digestSubject, WeeklyDigest } from "../email/weekly-digest";
+import { ensureWeekPlan, weekView } from "../planner/week";
 
 export const WEEKLY_DIGEST = "weekly-digest";
 
@@ -132,7 +135,47 @@ export async function digestData(
     bills: digestBills,
     totalPence: digestBills.reduce((n, b) => n + b.amountPence, 0),
     payday,
+    people: await peopleWeek(scoped, now, from, to),
   };
+}
+
+/** The people part: the week's plan, slot by slot, and birthdays and anniversaries coming up. */
+async function peopleWeek(
+  scoped: Scoped,
+  now: Date,
+  from: IsoDate,
+  to: IsoDate,
+): Promise<DigestData["people"]> {
+  const everyone = await scoped.findMany(people, isNull(people.archivedAt));
+  if (everyone.length === 0) return null;
+  await ensureWeekPlan(scoped, now);
+  const view = await weekView(scoped, now);
+  const slots = view.occurrences
+    .filter((o) => o.state === "upcoming" && o.occursOn <= to)
+    .map((o) => ({
+      on: o.occursOn,
+      time: localTime(new Date(o.start), view.timeZone),
+      people: o.items
+        .filter((i) => i.status === "planned")
+        .map((i) => ({ name: i.person.name, mode: i.mode })),
+    }))
+    .filter((o) => o.people.length > 0);
+
+  const occasions: NonNullable<DigestData["people"]>["occasions"] = [];
+  for (const p of everyone) {
+    const add = (what: "birthday" | "anniversary", m: number | null, d: number | null) => {
+      if (m == null || d == null) return;
+      const on = addDays(from, daysUntilAnnual(m, d, from));
+      if (on <= to) occasions.push({ name: p.name, what, on });
+    };
+    add("birthday", p.birthMonth, p.birthDay);
+    add("anniversary", p.anniversaryMonth, p.anniversaryDay);
+  }
+  occasions.sort((a, b) => a.on.localeCompare(b.on) || a.name.localeCompare(b.name));
+
+  const all = slots.flatMap((o) => o.people);
+  const calls = all.filter((p) => p.mode === "call").length;
+  return { calls, texts: all.length - calls, slots, occasions };
 }
 
 export type DigestDeps = {
@@ -172,6 +215,7 @@ export async function sendDigest(
   const element = createElement(WeeklyDigest, {
     data,
     links: {
+      week: link("/week"),
       bills: link("/bills"),
       payday: link("/bills/payday"),
       settings: link("/settings"),

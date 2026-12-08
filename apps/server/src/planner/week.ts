@@ -6,8 +6,9 @@
  * they're planned (a call restarts it, a message takes its share off), so nobody is
  * double-booked and short rhythms can come up twice in a week.
  *
- * Occurrences that already have items are left alone (your moves and swaps stick); empty ones
- * are (re)filled each time the plan is opened, so people who become due get picked up.
+ * Occurrences that already have planned items are left alone (your moves and swaps stick);
+ * empty ones, or ones holding only people carried over, are (re)filled each time the plan is
+ * opened, so people who become due get picked up.
  * "Re-plan the rest of the week" clears planned items in upcoming occurrences first.
  */
 import {
@@ -179,14 +180,21 @@ function suits(o: Occurrence, p: PlannerPerson, mode: ContactMode): boolean {
 
 /**
  * Skip an item and carry the person into the next upcoming occurrence in the week that suits
- * them, unless it was already carried once or every suitable slot has its backlog full
+ * them, unless it was already carried once, they're already planned in a later slot, or every
+ * suitable slot has its backlog full
  * (PLANNER.carryCap carried people each). Uncarried, they go back in the pool: their clock
  * still brings them up again.
  */
 async function skipAndCarry(tx: Scoped, ctx: Context, item: Item, now: Date) {
   const person = ctx.planner.get(item.personId);
+  // Already in a slot still to come this week: no need to carry them as well.
+  const alreadyPlanned = ctx.items.some((i) => {
+    if (i.id === item.id || i.personId !== item.personId || i.status !== "planned") return false;
+    const o = ctx.occurrenceOf(i);
+    return !!o && o.window.start > now && o.occursOn <= ctx.lastPlanDay;
+  });
   const target =
-    item.carriedFromId || !person
+    item.carriedFromId || !person || alreadyPlanned
       ? undefined
       : ctx.planOccurrences.find((o) => {
           if (o.window.start <= now || o.key === occKey(item.slotId, item.occursOn)) return false;
@@ -237,8 +245,8 @@ function simulate(
 }
 
 /**
- * Makes sure the coming week is planned: fills empty upcoming occurrences, then carries over
- * people from slots that passed without being done or skipped.
+ * Makes sure the coming week is planned: carries over people from slots that passed without
+ * being done or skipped, then fills upcoming occurrences that have nothing but carried people.
  */
 export async function ensureWeekPlan(scoped: Scoped, now: Date, { replan = false } = {}) {
   await scopedTransaction(scoped, async (tx) => {
@@ -262,6 +270,13 @@ export async function ensureWeekPlan(scoped: Scoped, now: Date, { replan = false
       }
     }
 
+    // Slots that ended with people still planned: treat as skipped, and carry them over first,
+    // so they go to the nearest suitable slot rather than wait for a fresh plan.
+    for (const i of [...ctx.items]) {
+      const o = ctx.occurrenceOf(i);
+      if (i.status === "planned" && o && o.window.end <= now) await skipAndCarry(tx, ctx, i, now);
+    }
+
     const clocks = new Map<string, Date>();
     const byOcc = new Map<string, Item[]>();
     for (const i of ctx.items) {
@@ -273,30 +288,44 @@ export async function ensureWeekPlan(scoped: Scoped, now: Date, { replan = false
       window: o.window,
       allowedModes: o.slot.allowedModes,
     }));
+    const minutesOfItem = (i: Item) =>
+      i.mode === "call"
+        ? (ctx.planner.get(i.personId)?.expectedCallMinutes ?? 0)
+        : PLANNER.textMinutes;
 
     for (const o of ctx.planOccurrences) {
       const existing = byOcc.get(o.key) ?? [];
-      if (existing.length > 0) {
-        for (const i of existing) {
-          if (i.status === "planned" && o.window.start > now)
-            simulate(ctx, clocks, i, o.window.start);
-        }
-        continue;
+      for (const i of existing) {
+        if (i.status === "planned" && o.window.start > now)
+          simulate(ctx, clocks, i, o.window.start);
       }
+      // A slot you've planned (or changed) stays as it is. One holding only people carried
+      // over is still filled around them.
+      if (existing.some((i) => !i.carriedFromId)) continue;
       if (o.window.end <= now) continue;
+      const carriedMinutes = existing
+        .filter((i) => i.status === "planned")
+        .reduce((sum, i) => sum + minutesOfItem(i), 0);
+      const lengthMin = o.slot.lengthMin - carriedMinutes;
+      if (lengthMin <= 0) continue;
 
       const at = o.window.start > now ? o.window.start : now;
-      const virtual = [...ctx.planner.values()].map((p) => ({
-        ...p,
-        clockStartedAt: clocks.get(p.id) ?? p.clockStartedAt,
-      }));
+      const here = new Set(existing.map((i) => i.personId));
+      const virtual = [...ctx.planner.values()]
+        .filter((p) => !here.has(p.id))
+        .map((p) => ({ ...p, clockStartedAt: clocks.get(p.id) ?? p.clockStartedAt }));
       const byIdVirtual = new Map(virtual.map((p) => [p.id, p]));
-      const filled = fillSlot(o.slot, o.window, scoreCandidates(virtual, at, o.occursOn), {
-        textInstead: (id) => {
-          const p = byIdVirtual.get(id);
-          return !!p && needsTextInstead(p, upcomingCalls, at);
+      const filled = fillSlot(
+        { ...o.slot, lengthMin },
+        o.window,
+        scoreCandidates(virtual, at, o.occursOn),
+        {
+          textInstead: (id) => {
+            const p = byIdVirtual.get(id);
+            return !!p && needsTextInstead(p, upcomingCalls, at);
+          },
         },
-      });
+      );
       if (filled.items.length === 0) continue;
       const inserted = await tx.insertOrSkip(
         planItems,
@@ -311,12 +340,6 @@ export async function ensureWeekPlan(scoped: Scoped, now: Date, { replan = false
       );
       ctx.items.push(...inserted);
       for (const i of inserted) simulate(ctx, clocks, i, o.window.start);
-    }
-
-    // Slots that ended with people still planned: treat as skipped, and carry them over.
-    for (const i of [...ctx.items]) {
-      const o = ctx.occurrenceOf(i);
-      if (i.status === "planned" && o && o.window.end <= now) await skipAndCarry(tx, ctx, i, now);
     }
   });
 }

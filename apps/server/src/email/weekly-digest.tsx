@@ -30,6 +30,14 @@ export type DigestPayday = {
   accounts: { name: string; totalPence: number; covered: boolean }[];
 };
 
+export type DigestPeople = {
+  calls: number;
+  texts: number;
+  /** Upcoming slots this week with the people planned in them. */
+  slots: { on: IsoDate; time: string; people: { name: string; mode: "call" | "text" }[] }[];
+  occasions: { name: string; what: "birthday" | "anniversary"; on: IsoDate }[];
+};
+
 export type DigestData = {
   firstName: string;
   today: IsoDate;
@@ -38,9 +46,12 @@ export type DigestData = {
   bills: DigestBill[];
   totalPence: number;
   payday: DigestPayday | null;
+  /** Null when there are no people in the app yet. */
+  people: DigestPeople | null;
 };
 
 export type DigestLinks = {
+  week: string;
   bills: string;
   payday: string;
   settings: string;
@@ -75,9 +86,13 @@ export function digestSubject(d: DigestData): string {
   const n = d.bills.length;
   const bills =
     n === 0 ? "nothing leaving" : `${n} bill${n === 1 ? "" : "s"}, ${formatPence(d.totalPence)}`;
-  return d.payday
-    ? `Your week ahead: payday ${weekdayName(d.payday.on)}, ${bills}`
-    : `Your week ahead: ${bills}`;
+  const catchUps = d.people ? d.people.calls + d.people.texts : 0;
+  const parts = [
+    d.payday ? `payday ${weekdayName(d.payday.on)}` : "",
+    catchUps ? `${catchUps} catch-up${catchUps === 1 ? "" : "s"}` : "",
+    bills,
+  ].filter(Boolean);
+  return `Your week ahead: ${parts.join(", ")}`;
 }
 
 const text = { fontSize: "15px", lineHeight: "22px", color: "#18181b", margin: "0 0 12px" };
@@ -139,6 +154,8 @@ export function WeeklyDigest({ data, links }: { data: DigestData; links: DigestL
             </Section>
           )}
 
+          {data.people && <PeopleSection people={data.people} link={links.week} />}
+
           <Heading as="h2" style={{ fontSize: "17px", margin: "16px 0 8px", color: "#18181b" }}>
             Leaving this week
           </Heading>
@@ -176,5 +193,53 @@ export function WeeklyDigest({ data, links }: { data: DigestData; links: DigestL
         </Container>
       </Body>
     </Html>
+  );
+}
+
+const OCCASION = { birthday: "birthday", anniversary: "anniversary" } as const;
+
+function PeopleSection({ people, link }: { people: DigestPeople; link: string }) {
+  const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const parts = [
+    people.calls ? count(people.calls, "call", "calls") : "",
+    people.texts ? count(people.texts, "message", "messages") : "",
+  ].filter(Boolean);
+  return (
+    <>
+      <Heading as="h2" style={{ fontSize: "17px", margin: "16px 0 8px", color: "#18181b" }}>
+        Your people this week
+      </Heading>
+      {people.occasions.map((o) => (
+        <Text key={`${o.name}-${o.what}`} style={{ ...text, fontWeight: 600 }}>
+          {o.name}'s {OCCASION[o.what]} is on {day(o.on)}.
+        </Text>
+      ))}
+      {people.slots.length === 0 ? (
+        <Text style={text}>
+          Nobody's due in your slots this week. Everyone's had a catch-up recently, which is lovely.
+        </Text>
+      ) : (
+        <>
+          <Text style={text}>{parts.join(" and ")}, spread across your slots:</Text>
+          {people.slots.map((s) => (
+            <Section key={`${s.on}-${s.time}`} style={{ margin: "0 0 10px" }}>
+              <Text style={row}>
+                <strong>
+                  {shortDay(s.on)}, {s.time}
+                </strong>
+              </Text>
+              <Text style={{ ...muted, margin: "0" }}>
+                {s.people
+                  .map((p) => `${p.name} (${p.mode === "call" ? "call" : "message"})`)
+                  .join(", ")}
+              </Text>
+            </Section>
+          ))}
+          <Text style={{ ...text, marginTop: "12px" }}>
+            <Link href={link}>See the week's plan</Link>, where you can move or swap anyone.
+          </Text>
+        </>
+      )}
+    </>
   );
 }
