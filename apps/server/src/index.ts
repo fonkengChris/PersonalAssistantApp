@@ -23,15 +23,16 @@ const { startScheduler } = await import("./scheduler");
 const { createMailer } = await import("./email/mailer");
 
 const { db } = createDb(env.DATABASE_URL);
-const auth = createAuth(db, env);
 void ensureBankHolidays(db); // first start only; in the background, never blocks or crashes
 const push = pushConfig(env);
 if (!push) console.warn("Push notifications are off: set VAPID keys (`bun run push:keys`).");
 const pusher = push && createPusher(push);
 const mail = emailConfig(env);
 if (!mail) console.warn("Email is off: set RESEND_API_KEY for the weekly digest.");
-const digest = mail
-  ? { mailer: createMailer(mail), appUrl: env.BETTER_AUTH_URL, secret: env.BETTER_AUTH_SECRET }
+const mailer = mail ? createMailer(mail) : null;
+const auth = createAuth(db, env, { sendEmail: mailer ? (m) => mailer.send(m) : null });
+const digest = mailer
+  ? { mailer, appUrl: env.BETTER_AUTH_URL, secret: env.BETTER_AUTH_SECRET }
   : null;
 const app = createApp({
   db,

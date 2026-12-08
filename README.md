@@ -39,6 +39,8 @@ Better Auth handles accounts (email + password, and passkeys) at `/api/auth`. Ev
 - Open http://localhost:5173 (not :3000): the browser origin must match `BETTER_AUTH_URL` for cookies and passkeys.
 - Passkeys need `localhost` or HTTPS, so a phone on your LAN over plain http can't use them in development.
 - In production, set `SIGNUP_ALLOWLIST` to your email so nobody else can create an account.
+- **My account** (Settings → My account, `/account`): change your password (optionally signing out your other devices), add or remove passkeys, sign out.
+- **Forgot your password?** on the sign-in screen emails a one-time link (valid for an hour) to `/reset-password`; using it signs out every device. It needs `RESEND_API_KEY`; until your own domain is set up (Stage 18), Resend's test sender only delivers to your Resend account's address. With email off in development, the link is printed in the server log instead. Rate limited to 5 requests an hour per address, and the answer is the same whether or not the account exists.
 - After upgrading Better Auth or adding a plugin, run `bun run --filter @pa/server auth:tables` and compare with `apps/server/src/db/schema/auth.ts`.
 
 ## Web app

@@ -6,6 +6,8 @@ import { APIError } from "better-auth/api";
 import type { Db } from "./db/client";
 import { provisionUser } from "./db/provision";
 import * as schema from "./db/schema";
+import type { EmailMessage } from "./email/mailer";
+import { passwordResetEmail } from "./email/password-reset";
 import type { Env } from "./env";
 
 type AuthEnv = Pick<Env, "BETTER_AUTH_SECRET" | "BETTER_AUTH_URL" | "SIGNUP_ALLOWLIST"> &
@@ -15,7 +17,12 @@ type AuthEnv = Pick<Env, "BETTER_AUTH_SECRET" | "BETTER_AUTH_URL" | "SIGNUP_ALLO
  * Better Auth: email + password and passkeys. Mounted at /api/auth on the same origin as the
  * web app, so session cookies are first-party (HTTP-only, Secure in production, SameSite=Lax).
  */
-export function createAuth(db: Db, env: AuthEnv) {
+export type AuthDeps = {
+  /** Sends account emails (password reset). Without it, the link is logged outside production. */
+  sendEmail?: ((message: EmailMessage) => Promise<unknown>) | null;
+};
+
+export function createAuth(db: Db, env: AuthEnv, { sendEmail = null }: AuthDeps = {}) {
   const origin = new URL(env.BETTER_AUTH_URL).origin;
   return betterAuth({
     appName: APP_NAME,
@@ -24,7 +31,25 @@ export function createAuth(db: Db, env: AuthEnv) {
     secret: env.BETTER_AUTH_SECRET,
     trustedOrigins: [origin],
     database: drizzleAdapter(db, { provider: "pg", schema }),
-    emailAndPassword: { enabled: true, minPasswordLength: 12 },
+    emailAndPassword: {
+      enabled: true,
+      minPasswordLength: 12,
+      // Forgot your password: a one-time link by email, valid for an hour. Using it signs out
+      // every device, in case someone else had the old password.
+      resetPasswordTokenExpiresIn: 60 * 60,
+      revokeSessionsOnPasswordReset: true,
+      sendResetPassword: async ({ user, url }) => {
+        const message = passwordResetEmail(user, url);
+        if (sendEmail) {
+          // Not awaited, so the answer takes the same time whether or not the account exists.
+          void sendEmail(message).catch((err) => console.error("Password reset email failed", err));
+        } else if ((env.NODE_ENV ?? process.env.NODE_ENV) !== "production") {
+          console.warn(`Email is off, so here's the password reset link for ${user.email}: ${url}`);
+        } else {
+          console.error("Password reset asked for, but email isn't set up (RESEND_API_KEY).");
+        }
+      },
+    },
     // Per client address (Render passes it in X-Forwarded-For). Off in tests, which sign up a
     // lot from one place. Kept in memory: one server.
     rateLimit: {
@@ -35,6 +60,9 @@ export function createAuth(db: Db, env: AuthEnv) {
         "/sign-in/email": { window: 300, max: 10 },
         "/sign-up/email": { window: 3600, max: 5 },
         "/passkey/*": { window: 60, max: 20 },
+        "/request-password-reset": { window: 3600, max: 5 },
+        "/reset-password": { window: 300, max: 10 },
+        "/change-password": { window: 300, max: 10 },
       },
     },
     session: {

@@ -8,6 +8,7 @@ import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 
 const EMAIL = `ama-${Date.now()}@example.com`;
 const PASSWORD = "correct horse battery staple";
+const NEW_PASSWORD = "a brand new passphrase";
 
 test.describe.configure({ mode: "serial" });
 
@@ -38,6 +39,8 @@ test("a fresh account can be set up from the sign-in screen", async () => {
 
 test("sign out, then sign in again with the keyboard alone", async () => {
   await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("link", { name: /My account/ }).click();
+  await expect(page.getByRole("heading", { name: "My account" })).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByText("Welcome back.")).toBeVisible();
 
@@ -47,6 +50,30 @@ test("sign out, then sign in again with the keyboard alone", async () => {
   await expect(page.getByLabel("Password")).toBeFocused();
   await page.keyboard.type(PASSWORD);
   await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "Hello, Ama" })).toBeVisible();
+});
+
+test("change your password in My account", async () => {
+  await page.goto("/account");
+  await page.getByLabel("Current password").fill("not my password at all");
+  await page.getByLabel("New password", { exact: true }).fill(NEW_PASSWORD);
+  await page.getByLabel("New password again").fill(NEW_PASSWORD);
+  await page.getByRole("button", { name: "Change password" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Your current password isn't right.");
+
+  await page.getByLabel("Current password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Change password" }).click();
+  await expect(
+    page.getByText("Password changed. Your other devices are signed out."),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByLabel("Email").fill(EMAIL);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("alert")).toBeVisible(); // the old one no longer works
+  await page.getByLabel("Password").fill(NEW_PASSWORD);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Hello, Ama" })).toBeVisible();
 });
 
@@ -94,7 +121,7 @@ test("log a call", async () => {
   await expect(page.getByText("Last spoke")).toBeVisible();
 });
 
-const SCREENS = ["/", "/week", "/people", "/bills", "/bills/payday", "/settings"];
+const SCREENS = ["/", "/week", "/people", "/bills", "/bills/payday", "/settings", "/account"];
 
 const scan = (p: Page) =>
   new AxeBuilder({ page: p })
@@ -151,17 +178,48 @@ test("dark mode can be chosen in Settings, whatever the phone says, and is remem
   await expect(html).not.toHaveClass(/dark/);
 });
 
-test("the sign-in screen is accessible too", async ({ browser }) => {
+test("forgot password: ask for a link, and a used or bad link is explained", async ({
+  browser,
+}) => {
   const fresh = await browser.newContext(test.info().project.use);
   const p = await fresh.newPage();
+  await p.goto("/sign-in");
+  await p.getByRole("button", { name: "Forgot your password?" }).click();
+  await expect(p.getByLabel("Password")).toHaveCount(0);
+  await p.getByLabel("Email").fill(EMAIL);
+  await p.getByRole("button", { name: "Send me a reset link" }).click();
+  await expect(p.getByRole("status")).toContainText("a reset link is on its way");
+
+  await p.goto("/reset-password?token=not-a-real-token");
+  await p.getByLabel("New password", { exact: true }).fill("whatever whatever");
+  await p.getByLabel("New password again").fill("whatever whatever");
+  await p.getByRole("button", { name: "Save new password" }).click();
+  await expect(p.getByRole("alert")).toHaveText(
+    "This link has been used or is out of date. Ask for a new one.",
+  );
+  await p.goto("/reset-password?error=INVALID_TOKEN");
+  await expect(p.getByText("This link has been used or is out of date.")).toBeVisible();
+  await fresh.close();
+});
+
+test("the signed-out screens are accessible too", async ({ browser }) => {
+  const fresh = await browser.newContext(test.info().project.use);
+  const p = await fresh.newPage();
+  const problems: string[] = [];
   for (const scheme of ["light", "dark"] as const) {
     await p.emulateMedia({ colorScheme: scheme });
+    for (const [path, ready] of [
+      ["/sign-in", "Welcome back."],
+      ["/reset-password?token=abc", "Choose a new password"],
+    ] as const) {
+      await p.goto(path);
+      await expect(p.getByText(ready)).toBeVisible();
+      for (const v of (await scan(p)).violations) problems.push(`${scheme} ${path}: ${v.id}`);
+    }
     await p.goto("/sign-in");
-    await expect(p.getByText("Welcome back.")).toBeVisible();
-    const { violations } = await new AxeBuilder({ page: p })
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
-      .analyze();
-    expect(violations.map((v) => `${scheme}: ${v.id} ${v.help}`)).toEqual([]);
+    await p.getByRole("button", { name: "Forgot your password?" }).click();
+    for (const v of (await scan(p)).violations) problems.push(`${scheme} forgot: ${v.id}`);
   }
+  expect(problems).toEqual([]);
   await fresh.close();
 });

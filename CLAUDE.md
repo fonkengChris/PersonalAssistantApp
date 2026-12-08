@@ -17,7 +17,7 @@ Personal use first (developer on Android plus a computer). Built so others, incl
 - **Own backend in TypeScript on Bun**, with Bun workspaces. Not Supabase/Firebase. (Hono keeps a switch to Node cheap if a library misbehaves.)
 - **Manual entry** for bills and people. No Open Banking in v1.
 - **Accounts from day one**, even with one user. Every row is user-scoped.
-- **Sign-in is email + password, plus passkeys.** No magic links in v1 (they would need email working before Stage 2).
+- **Sign-in is email + password, plus passkeys.** No magic links in v1. A forgotten password is reset by an emailed one-time link (Resend; added after Stage 17, once email worked); My account (`/account`) holds change password, passkeys and sign out.
 - **Weekly time pattern** is how the user gives availability (not calendar sync in v1).
 - **One clock per person, measured against a single rhythm.** A call fully resets it; a text partly resets it (default 40%). See "Due ratio".
 - **Time budget:** 4-5 hours a week. Plan to 4 hours; extra time shows as optional "bonus" suggestions.
