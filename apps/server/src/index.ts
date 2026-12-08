@@ -33,7 +33,13 @@ if (!mail) console.warn("Email is off: set RESEND_API_KEY for the weekly digest.
 const digest = mail
   ? { mailer: createMailer(mail), appUrl: env.BETTER_AUTH_URL, secret: env.BETTER_AUTH_SECRET }
   : null;
-const app = createApp({ db, auth, pusher, email: { digest, secret: env.BETTER_AUTH_SECRET } });
+const app = createApp({
+  db,
+  auth,
+  pusher,
+  email: { digest, secret: env.BETTER_AUTH_SECRET },
+  production: env.NODE_ENV === "production",
+});
 if (env.WEB_DIST_DIR) serveWebApp(app, env.WEB_DIST_DIR);
 
 // The scheduler runs in this process (rule 5: it must never sleep, hence an always-on server).

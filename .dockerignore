@@ -8,3 +8,7 @@
 **/*.test.ts
 *.md
 !README.md
+backups
+e2e
+test-results
+playwright-report

@@ -106,3 +106,17 @@ export async function allUserIds(db: Executor): Promise<string[]> {
   const rows = await db.select({ userId: userSettings.userId }).from(userSettings);
   return rows.map((r) => r.userId);
 }
+
+/**
+ * Whose Tasker webhook token this is, by its hash (rule 8). Like `allUserIds`, the one lookup
+ * that can't start from a user: it returns only the id, and the webhook then reads and writes
+ * through `forUser` (rule 4).
+ */
+export async function userIdForWebhookToken(db: Executor, tokenHash: string) {
+  const [row] = await db
+    .select({ userId: userSettings.userId })
+    .from(userSettings)
+    .where(eq(userSettings.webhookTokenHash, tokenHash))
+    .limit(1);
+  return row?.userId ?? null;
+}

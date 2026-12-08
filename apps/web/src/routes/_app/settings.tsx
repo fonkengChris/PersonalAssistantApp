@@ -1,6 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
+import { AppearanceCard } from "@/components/appearance-card";
+import { AutoLoggingCard } from "@/components/auto-logging-card";
 import { BillSettingsCard } from "@/components/bill-settings-card";
 import { CapacityCard } from "@/components/capacity-card";
 import { CirclesCard } from "@/components/circles-card";
@@ -44,6 +46,8 @@ function Settings() {
       <InstallCard />
       <BillSettingsCard />
       <EmailCard />
+      <AutoLoggingCard />
+      <AppearanceCard />
 
       <CirclesCard />
 

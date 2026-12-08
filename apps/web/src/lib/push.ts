@@ -22,7 +22,9 @@ async function registration(): Promise<ServiceWorkerRegistration | null> {
 /** This browser's current push subscription, if notifications are on here. */
 export async function currentSubscription(): Promise<PushSubscription | null> {
   if (pushSupport() !== "supported") return null;
-  const reg = await registration();
+  // No need to wait for the worker to be ready: with no registration there's no subscription
+  // (waiting would hold up signing out where the worker never starts).
+  const reg = await navigator.serviceWorker.getRegistration();
   return (await reg?.pushManager.getSubscription()) ?? null;
 }
 

@@ -33,7 +33,9 @@ function SignIn() {
   const passkeysSupported = typeof window !== "undefined" && "PublicKeyCredential" in window;
 
   async function signedIn() {
-    await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
+    // Fetch it fresh: the cache still says "signed out", and the app's guard reads the cache
+    // (invalidating alone isn't enough, as nothing is watching the session query).
+    await queryClient.fetchQuery({ ...sessionQuery, staleTime: 0 });
     // Only follow same-app paths, never an external URL.
     const target = next?.startsWith("/") && !next.startsWith("//") ? next : "/";
     await navigate({ to: target });

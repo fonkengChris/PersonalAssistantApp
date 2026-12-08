@@ -15,13 +15,15 @@ import { circleRoutes } from "./routes/circles";
 import { contactRoutes } from "./routes/contacts";
 import { type EmailDeps, emailRoutes, publicEmailRoutes } from "./routes/email";
 import { followUpRoutes } from "./routes/follow-ups";
+import { hookRoutes } from "./routes/hooks";
 import { paydayRoutes } from "./routes/payday";
 import { peopleRoutes } from "./routes/people";
 import { planRoutes } from "./routes/plan";
 import { pushRoutes } from "./routes/push";
-import { settingsRoutes } from "./routes/settings";
+import { publicSettings, settingsRoutes } from "./routes/settings";
 import { capacityRoutes, slotRoutes } from "./routes/slots";
 import { schedulerHealth } from "./scheduler/runs";
+import { httpsOnly, sameOriginOnly, securityHeaders, userRateLimit } from "./security";
 
 export function createApp({
   db,
@@ -29,6 +31,7 @@ export function createApp({
   clock = () => new Date(),
   pusher = null,
   email = null,
+  production = false,
 }: {
   db: Db;
   auth: Auth;
@@ -38,7 +41,12 @@ export function createApp({
   email?: EmailDeps | null;
   /** Source of "now"; tests pass a fixed one. */
   clock?: () => Date;
+  /** Production: plain-HTTP requests are redirected to HTTPS. */
+  production?: boolean;
 }) {
+  /** The web app's origin (BETTER_AUTH_URL), for the same-origin check. */
+  const appOrigin = () => new URL(String(auth.options.baseURL)).origin;
+
   /** Rejects requests without a valid session; otherwise exposes the user and scoped DB access. */
   const requireUser = createMiddleware<AppEnv>(async (c, next) => {
     const session = await auth.api.getSession({ headers: c.req.raw.headers });
@@ -53,10 +61,12 @@ export function createApp({
 
   // Everything mounted here requires a signed-in user.
   const protectedApi = new Hono<AppEnv>()
+    .use(sameOriginOnly(appOrigin))
     .use(requireUser)
+    .use(userRateLimit())
     .get("/me", async (c) => {
       const settings = await c.var.scoped.findOne(userSettings);
-      return c.json({ user: c.var.user, settings: settings ?? null });
+      return c.json({ user: c.var.user, settings: settings ? publicSettings(settings) : null });
     })
     .route("/circles", circleRoutes)
     .route("/people", peopleRoutes)
@@ -80,9 +90,15 @@ export function createApp({
     .get("/hello", (c) => c.json<HelloResponse>({ message: `Hello from the ${APP_NAME} server` }))
     .on(["GET", "POST"], "/auth/*", (c) => auth.handler(c.req.raw))
     .route("/email", publicEmailRoutes(db, email))
+    // Tasker / MacroDroid: a per-user token instead of a session (Stage 16).
+    .route("/hooks", hookRoutes(db, clock))
     .route("/", protectedApi);
 
-  const app = new Hono().use(logger()).route("/api", api);
+  const app = new Hono()
+    .use(logger())
+    .use(httpsOnly(production))
+    .use(securityHeaders())
+    .route("/api", api);
 
   // Unexpected errors: report to Sentry (a no-op when it isn't configured) and answer calmly.
   app.onError((err, c) => {

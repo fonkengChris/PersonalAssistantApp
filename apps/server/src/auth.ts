@@ -8,7 +8,8 @@ import { provisionUser } from "./db/provision";
 import * as schema from "./db/schema";
 import type { Env } from "./env";
 
-type AuthEnv = Pick<Env, "BETTER_AUTH_SECRET" | "BETTER_AUTH_URL" | "SIGNUP_ALLOWLIST">;
+type AuthEnv = Pick<Env, "BETTER_AUTH_SECRET" | "BETTER_AUTH_URL" | "SIGNUP_ALLOWLIST"> &
+  Partial<Pick<Env, "NODE_ENV">>;
 
 /**
  * Better Auth: email + password and passkeys. Mounted at /api/auth on the same origin as the
@@ -24,6 +25,18 @@ export function createAuth(db: Db, env: AuthEnv) {
     trustedOrigins: [origin],
     database: drizzleAdapter(db, { provider: "pg", schema }),
     emailAndPassword: { enabled: true, minPasswordLength: 12 },
+    // Per client address (Render passes it in X-Forwarded-For). Off in tests, which sign up a
+    // lot from one place. Kept in memory: one server.
+    rateLimit: {
+      enabled: (env.NODE_ENV ?? process.env.NODE_ENV) !== "test",
+      window: 60,
+      max: 100,
+      customRules: {
+        "/sign-in/email": { window: 300, max: 10 },
+        "/sign-up/email": { window: 3600, max: 5 },
+        "/passkey/*": { window: 60, max: 20 },
+      },
+    },
     session: {
       expiresIn: 60 * 60 * 24 * 30, // 30 days: it's a phone app you open every day
       updateAge: 60 * 60 * 24,

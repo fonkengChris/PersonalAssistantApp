@@ -7,3 +7,6 @@ dist/
 .DS_Store
 coverage/
 !.env.test.example
+backups/
+test-results/
+playwright-report/

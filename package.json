@@ -12,17 +12,24 @@
     "test": "bun run --filter '*' test",
     "lint": "biome check .",
     "format": "biome check --write .",
-    "typecheck": "bun run --filter '*' typecheck",
+    "typecheck": "bun run --filter '*' typecheck && tsc -p e2e/tsconfig.json",
     "prepare": "lefthook install",
     "db:generate": "bun run --filter '@pa/server' db:generate",
     "db:migrate": "bun run --filter '@pa/server' db:migrate",
     "db:seed": "bun run --filter '@pa/server' db:seed",
     "db:studio": "bun run --filter '@pa/server' db:studio",
     "db:holidays": "bun run --filter '@pa/server' db:holidays",
-    "push:keys": "bun run --filter '@pa/server' push:keys"
+    "push:keys": "bun run --filter '@pa/server' push:keys",
+    "e2e": "playwright test",
+    "backup": "scripts/backup.sh",
+    "backup:check": "scripts/backup-check.sh"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@biomejs/biome": "2.6.10",
-    "lefthook": "2.3.2"
+    "@playwright/test": "1.65.2",
+    "@types/bun": "1.4.5",
+    "lefthook": "2.3.2",
+    "typescript": "7.0.2"
   }
 }

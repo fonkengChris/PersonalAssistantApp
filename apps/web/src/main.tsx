@@ -9,6 +9,7 @@ import { sessionQuery } from "./lib/queries";
 import { queryClient, setSignedOutHandler } from "./lib/query-client";
 import { routeTree } from "./routeTree.gen";
 import "./index.css";
+import { startTheme } from "./lib/theme";
 
 // Error reporting, only when a DSN was provided at build time (VITE_SENTRY_DSN).
 if (import.meta.env.VITE_SENTRY_DSN) {
@@ -39,11 +40,8 @@ setSignedOutHandler(() => {
   void router.navigate({ to: "/sign-in", search: { redirect: router.state.location.href } });
 });
 
-// Follow the system light/dark setting (shadcn's dark styles key off a .dark class).
-const dark = window.matchMedia("(prefers-color-scheme: dark)");
-const applyTheme = () => document.documentElement.classList.toggle("dark", dark.matches);
-applyTheme();
-dark.addEventListener("change", applyTheme);
+// Light or dark: the phone's setting unless a choice was made in Settings.
+startTheme();
 
 // Service worker: offline app shell and push. Updates apply on the next open.
 registerSW({ immediate: true });

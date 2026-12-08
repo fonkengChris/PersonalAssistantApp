@@ -17,15 +17,17 @@ packages/shared  Shared types, schemas and planner logic
 
 ## Commands
 
-| Command             | What it does                                                                   |
-| ------------------- | ------------------------------------------------------------------------------ |
-| `bun install`       | Install dependencies and the git pre-commit hook                               |
-| `bun dev`           | Server on http://localhost:3000, web on http://localhost:5173 (proxies `/api`) |
-| `bun run build`     | Build the server and web app                                                   |
-| `bun run test`      | Run all tests                                                                  |
-| `bun run lint`      | Lint and format check (Biome)                                                  |
-| `bun run format`    | Fix lint and formatting                                                        |
-| `bun run typecheck` | Type-check every package                                                       |
+| Command                | What it does                                                                   |
+| ---------------------- | ------------------------------------------------------------------------------ |
+| `bun install`          | Install dependencies and the git pre-commit hook                               |
+| `bun dev`              | Server on http://localhost:3000, web on http://localhost:5173 (proxies `/api`) |
+| `bun run build`        | Build the server and web app                                                   |
+| `bun run test`         | Run all tests                                                                  |
+| `bun run lint`         | Lint and format check (Biome)                                                  |
+| `bun run format`       | Fix lint and formatting                                                        |
+| `bun run typecheck`    | Type-check every package                                                       |
+| `bun run e2e`          | End-to-end tests in a phone-sized Chromium (see below)                         |
+| `bun run backup:check` | Back up the dev database, restore it into a scratch one, compare               |
 
 Copy `.env.example` to `.env` and `.env.test.example` to `.env.test` before running.
 
@@ -71,11 +73,11 @@ App icons are generated from `apps/web/public/icon.svg` with `bun run --filter @
 
 The server runs a pg-boss scheduler in the same process (jobs live in Postgres, schema `pgboss`):
 
-| Job                     | When                 | Does                                                                                                                         |
-| ----------------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Job                     | When                 | Does                                                                                                                                                     |
+| ----------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `tick`                  | every 5 minutes      | bill warnings, manual-bill nudges, renewals, trial ends, payday (outside quiet hours); slot reminders; the Sunday week-ahead; birthdays; monthly summary |
-| `nightly`               | 03:15 London         | rolls bill dates a year ahead, prunes the run log                                                                            |
-| `refresh-bank-holidays` | Mondays 03:30 London | refreshes the GOV.UK feed, then re-dates bills                                                                               |
+| `nightly`               | 03:15 London         | rolls bill dates a year ahead, prunes the run log                                                                                                        |
+| `refresh-bank-holidays` | Mondays 03:30 London | refreshes the GOV.UK feed, then re-dates bills                                                                                                           |
 
 Direct debits get one warning (3 days ahead by default; covered accounts on the payday plan stay quiet). Bills you pay yourself get a daily nudge until marked paid (up to 7 days after the due date). Renewals come 4 weeks ahead, trial ends 3 days ahead, and on payday a summary of what to move into each account. Each reminder is claimed in `reminders_sent` before it's sent, so two servers (or a retried job) never send it twice. Every run is logged in `scheduler_runs`; Settings shows when reminders were last checked and warns if ticks have stopped.
 
@@ -83,11 +85,39 @@ Direct debits get one warning (3 days ahead by default; covered accounts on the 
 
 **Context and slips (Stage 15):** slot notifications and Today show something to talk about: follow-ups (from the Person screen, or noted while logging a contact) and the note from last time. A follow-up with a date ("ask about the interview, from the 15th") boosts the person from that date; logging a contact offers to tick off the ones you talked about. Birthdays and anniversaries get a notification 3 days ahead and another on the day (with a ready-made message), outside quiet hours. A call nobody answered sets that plan item aside and plans a retry in the first suitable slot from the next day, with an optional "tried to call" message. In the first days of each month a quiet summary says how many of your people you spoke to. If slots keep slipping for two weeks, Today brings back the capacity check rather than nagging.
 
+**Automatic call logging (Stage 16, optional):** Settings → "Automatic call logging" makes a token (shown once; only its SHA-256 hash is stored) and shows a setup guide. Tasker or MacroDroid posts `POST /api/hooks/call-ended` with `Authorization: Bearer <token>` and a JSON body: `number` (any format), `direction` (`in`/`out`), and `durationSec` (or `answered`, or `missed`); `endedAt` (ISO or Unix seconds) and `channel` (`phone`/`whatsapp`) are optional. Calls under 15 seconds count as not getting through. Numbers not in the app are ignored and not stored. A call logged both ways is kept once: a manual entry wins and keeps Tasker's duration. Rate limited to 30 posts a minute per token, and 10 wrong tokens per 10 minutes per address. In development, connect the phone by USB and run `adb reverse tcp:3000 tcp:3000`, then post to `http://localhost:3000/api/hooks/call-ended`. To try it from the computer:
+
+```sh
+curl -X POST http://localhost:3000/api/hooks/call-ended \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"number":"07700 900123","direction":"out","durationSec":300}'
+```
+
 **Weekly email:** on Sunday from 18:00 (your time zone) the tick emails you the week's bills, the people plan slot by slot with any birthdays and anniversaries, plus the payday plan when payday falls in that week. It's sent once (claimed in `reminders_sent`), and catches up until Monday midday if the server was down. Set `RESEND_API_KEY` in `.env` (from resend.com) and restart. Until your own domain is set up (Stage 18), the default sender `onboarding@resend.dev` only delivers to the email address on your Resend account, so sign in to the app with that same address. Settings has "Send this week's email to me now" and an on/off switch; every email has an unsubscribe link (and one-click List-Unsubscribe headers).
 
 **Alerts when it stops:** create a check on healthchecks.io (period 5 minutes, grace 10 minutes), put its ping URL in `HEALTHCHECKS_PING_URL`, and restart. Each tick pings it; a failed tick pings `/fail`; no pings (server stopped) sets off the alert.
 
 `SCHEDULER=off` runs a process without the scheduler (only if another process runs it).
+
+## End-to-end tests
+
+`bun run e2e` builds the web app, starts the real server on http://localhost:3100 against its own database (`pa_test_e2e`, created and reset on each run; set `E2E_DATABASE_URL` to use another), and drives it in a Pixel 7-sized Chromium: create an account, sign out and back in using the keyboard, add an account and a bill, add a person, log a call, and switch to dark mode. Every main screen (and the logging sheet) is then scanned with axe for WCAG 2.2 AA problems, in light and dark. First time only: `bunx playwright install chromium --only-shell`. CI runs them in their own job; on failure the report and traces are uploaded as an artifact (`bunx playwright show-trace <trace.zip>`).
+
+## Backups
+
+```sh
+BACKUP_PASSPHRASE=... scripts/backup.sh "$DATABASE_URL" backups/      # → backups/pa-<time>.dump.gpg
+BACKUP_PASSPHRASE=... scripts/restore.sh backups/pa-<time>.dump.gpg "$TARGET_URL" --yes
+```
+
+A backup is `pg_dump` (custom format) encrypted with GnuPG (AES-256) from `BACKUP_PASSPHRASE`; nothing unencrypted is written to disk. Make the passphrase with `openssl rand -base64 32` and keep it in your password manager, apart from the backups: without it they can't be restored. Restore needs an existing database (`createdb`), overwrites everything in it, and runs in one transaction, so it either fully works or changes nothing. `bun run backup:check` proves the whole round trip on your dev database (it's only read): backup, restore into a scratch database, same row count in every table, and a wrong passphrase refused. Stage 18 runs the backup nightly to off-site storage; the runtime image will need `postgresql-client` and `gnupg` for that.
+
+## Security
+
+- Every response carries secure headers: a strict Content-Security-Policy (scripts, fonts and images only from the app itself), HSTS, `nosniff`, no framing, a tight Referrer-Policy and Permissions-Policy. In production, plain HTTP is redirected to HTTPS.
+- Cross-site request forgery: changes (`POST`/`PATCH`/`DELETE`) carrying another site's `Origin` are refused; session cookies are also `SameSite=Lax` and HTTP-only.
+- Rate limits: sign-in 10 per 5 minutes and sign-up 5 an hour per address (Better Auth, off in tests); 600 API requests a minute per user; the Tasker webhook as above.
+- Every route is user-scoped (rule 4). `apps/server/src/security.test.ts` calls every route that takes an id as a second user and expects 404, and fails if a new id route isn't added to that list.
 
 ## Deploying (Render), from Stage 18
 

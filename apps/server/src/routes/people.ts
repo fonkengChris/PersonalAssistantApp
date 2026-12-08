@@ -1,11 +1,8 @@
 import { zValidator } from "@hono/zod-validator";
 import {
-  applyContact,
   ContactCreateSchema,
-  countsAsContact,
   DEFAULTS,
   IdParamSchema,
-  localToday,
   PeopleImportSchema,
   PeopleMoveSchema,
   PersonCreateSchema,
@@ -13,12 +10,12 @@ import {
   personProblem,
   staggeredClockStarts,
 } from "@pa/shared";
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { desc, eq, inArray, isNull } from "drizzle-orm";
 import { Hono } from "hono";
-import { circles, contacts, followUps, people, userSettings } from "../db/schema";
+import { logContact, replaceAutoLogged } from "../contacts/log";
+import { circles, contacts, people, userSettings } from "../db/schema";
 import { type Scoped, scopedTransaction } from "../db/scoped";
 import type { AppEnv } from "../http";
-import { markDoneForContact, retryAfterNoAnswer } from "../planner/week";
 import { personFollowUpRoutes } from "./follow-ups";
 
 const notFound = { error: "Person not found." } as const;
@@ -192,70 +189,19 @@ export const peopleRoutes = new Hono<AppEnv>()
       if (at.getTime() > now.getTime() + 5 * 60_000) {
         return c.json({ error: "That time hasn't happened yet." }, 400);
       }
-      const settings = await scoped.findOne(userSettings);
-      const percent = settings?.textResetPercent ?? DEFAULTS.textResetPercent;
-
       const result = await scopedTransaction(scoped, async (tx) => {
         const person = await tx.findOne(people, eq(people.id, id));
         if (!person) return null;
-        const [contact] = await tx.insert(contacts, {
-          ...input,
-          personId: id,
-          at,
-          source: "manual",
-          clockBefore: person.clockStartedAt,
-          lastContactBefore: person.lastContactAt,
-        });
-        const last = person.lastContactAt;
-        const [updated] = await tx.update(
-          people,
-          {
-            clockStartedAt: applyContact(
-              person.clockStartedAt,
-              person.mode,
-              { ...input, at },
-              percent,
-            ),
-            lastContactAt: countsAsContact(input.outcome) && (!last || at > last) ? at : last,
-          },
-          eq(people.id, id),
+        // Tasker may have logged this call already: yours replaces it, keeping its duration.
+        const durationSec =
+          input.type === "call" ? await replaceAutoLogged(tx, id, input.direction, at) : null;
+        const fresh = durationSec === null ? person : await tx.findOne(people, eq(people.id, id));
+        return logContact(
+          tx,
+          fresh ?? person,
+          { ...input, at, durationSec, source: "manual", followUpsDone, followUp },
+          now,
         );
-        if (!contact || !updated) throw new Error("Logging a contact returned nothing");
-        // Logged a real exchange: their planned items this week are done.
-        if (countsAsContact(input.outcome)) {
-          await markDoneForContact(
-            tx,
-            id,
-            contact.id,
-            localToday(now, settings?.timeZone ?? DEFAULTS.timeZone),
-          );
-        }
-        // Follow-ups you talked about are ticked off with this contact, so undo re-opens them.
-        if (followUpsDone?.length) {
-          await tx.update(
-            followUps,
-            { doneAt: at, doneContactId: contact.id },
-            and(
-              inArray(followUps.id, followUpsDone),
-              eq(followUps.personId, id),
-              isNull(followUps.doneAt),
-            ),
-          );
-        }
-        if (followUp) {
-          await tx.insert(followUps, {
-            personId: id,
-            text: followUp.text,
-            dueAfter: followUp.dueAfter ?? null,
-            sourceContactId: contact.id,
-          });
-        }
-        // Nobody answered your call: try again in a day or two.
-        const retry =
-          input.type === "call" && input.direction === "out" && input.outcome === "no_answer"
-            ? await retryAfterNoAnswer(tx, now, id, contact.id)
-            : null;
-        return { contact, person: updated, retry };
       });
       if (!result) return c.json(notFound, 404);
       return c.json(result, 201);
