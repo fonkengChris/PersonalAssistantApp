@@ -8,9 +8,13 @@ import {
   CircleUpdateSchema,
   ContactCreateSchema,
   customIntervalOk,
+  FollowUpCreateSchema,
+  FollowUpUpdateSchema,
   PersonUpdateSchema,
+  PlanItemChangeSchema,
   personProblem,
   SettingsUpdateSchema,
+  SlotUpdateSchema,
 } from "./schemas";
 
 const ok = (s: { safeParse(v: unknown): { success: boolean } }, v: unknown) =>
@@ -78,4 +82,32 @@ test("push subscriptions must be https", () => {
   expect(ok(PushSubscribeSchema, sub)).toBe(true);
   expect(ok(PushSubscribeSchema, { ...sub, endpoint: "http://fcm.googleapis.com/x" })).toBe(false);
   expect(ok(PushUnsubscribeSchema, { endpoint: sub.endpoint })).toBe(true);
+});
+
+test("follow-ups take text and an optional date", () => {
+  expect(ok(FollowUpCreateSchema, { text: "Ask how the interview went" })).toBe(true);
+  expect(ok(FollowUpCreateSchema, { text: "Interview", dueAfter: "2026-12-15" })).toBe(true);
+  expect(ok(FollowUpCreateSchema, { text: "Interview", dueAfter: "2026-02-30" })).toBe(false);
+  expect(ok(FollowUpCreateSchema, { text: "  " })).toBe(false);
+  expect(ok(FollowUpUpdateSchema, { done: true })).toBe(true);
+  expect(ok(FollowUpUpdateSchema, {})).toBe(false);
+  const contact = { type: "call", channel: "phone", direction: "out", outcome: "reached" };
+  expect(
+    ok(ContactCreateSchema, {
+      ...contact,
+      followUpsDone: ["7a6c1b9e-1d2f-4f3a-9b8c-1234567890ab"],
+      followUp: { text: "Ask about the move", dueAfter: "2027-01-10" },
+    }),
+  ).toBe(true);
+  expect(ok(ContactCreateSchema, { ...contact, followUpsDone: ["nope"] })).toBe(false);
+});
+
+test("slot and plan changes need something to change", () => {
+  expect(ok(SlotUpdateSchema, {})).toBe(false);
+  expect(ok(SlotUpdateSchema, { lengthMin: 30 })).toBe(true);
+  const id = "7a6c1b9e-1d2f-4f3a-9b8c-1234567890ab";
+  expect(ok(PlanItemChangeSchema, {})).toBe(false);
+  expect(ok(PlanItemChangeSchema, { slotId: id })).toBe(false);
+  expect(ok(PlanItemChangeSchema, { slotId: id, occursOn: "2026-12-10" })).toBe(true);
+  expect(ok(PlanItemChangeSchema, { personId: id })).toBe(true);
 });

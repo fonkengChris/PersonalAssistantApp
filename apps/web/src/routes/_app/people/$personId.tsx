@@ -6,6 +6,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ContactHistory } from "@/components/contact-history";
 import { ContactActions } from "@/components/contact-log";
+import { FollowUpsCard } from "@/components/follow-ups";
 import { EmptyState, Page } from "@/components/page";
 import { PersonForm } from "@/components/person-form";
 import {
@@ -177,6 +178,8 @@ function PersonScreen() {
           {p.notes && <p className="mt-4 text-sm whitespace-pre-line">{p.notes}</p>}
         </CardContent>
       </Card>
+
+      <FollowUpsCard personId={p.id} name={p.name} userTimeZone={userTz} />
 
       <ContactHistory personId={p.id} name={p.name} />
 

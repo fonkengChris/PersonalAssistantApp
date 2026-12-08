@@ -75,7 +75,8 @@ These override the spec's data model table:
 - **circles:** `default_rhythm_days`, `default_mode`, `closeness_weight`. No separate text rhythm.
 - **people:** `rhythm_days`, `mode` (call | text), `clock_started_at` instead of `last_contact_at` + `due_score` cache. Keep `last_contact_at` for display only. No text rhythm column.
 - **contacts:** split `type` (call | text | visit) from `channel` (phone | sms | whatsapp | in_person). Keep `direction`, `outcome`, `duration_sec`, `source` (manual | tasker).
-- **plan_items:** a slot occurrence is `slot_id` + `occurs_on` (local date), unique per person.
+- **plan_items:** a slot occurrence is `slot_id` + `occurs_on` (local date), unique per person. `retry_contact_id` marks a retry planned after an unanswered call (undoing that call removes it).
+- **follow_ups:** `due_after` (local date; null = "next time we talk", no boost). `source_contact_id` / `done_contact_id` link a follow-up to the contact it was noted or ticked off with, so undoing the contact undoes those too.
 - **bills:** `amount_pence` (integer) + `currency`; `frequency` (monthly | quarterly | annual | custom) with `interval_months` for custom.
 - **payday_cover:** `user_id`, `account_id`, `period_start` (payday), `covered_at`. Records the "covered" tick per account per pay period.
 - **bank_holidays:** cached GOV.UK feed (`date`, `division`, `title`). Global, not user-scoped. Direct-debit dates use the **England and Wales** division (Bacs doesn't process on those days, wherever the user lives).

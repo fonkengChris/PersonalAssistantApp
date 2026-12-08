@@ -5,17 +5,23 @@ import {
   type ContactDirection,
   type ContactOutcome,
   type ContactType,
+  firstName,
+  MESSAGE_TEMPLATES,
+  messageLink,
   whatsappLink,
 } from "@pa/shared";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MessageCircle, MessageSquare, Phone, PhoneIncoming, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Chip } from "@/components/chip";
+import { followUpWhen } from "@/components/follow-ups";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { api, unwrap } from "@/lib/api";
+import { followUpsQuery } from "@/lib/queries";
 
 type Person = { id: string; name: string; phoneE164: string | null; whatsappE164: string | null };
 
@@ -217,6 +223,19 @@ function LogSheet({
   const [direction, setDirection] = useState<ContactDirection>("out");
   const [note, setNote] = useState("");
   const [noting, setNoting] = useState(false);
+  const [ticked, setTicked] = useState<Set<string> | null>(null);
+  const [nextText, setNextText] = useState("");
+  const [nextDate, setNextDate] = useState("");
+  const [planningNext, setPlanningNext] = useState(false);
+
+  const followUps = useQuery({ ...followUpsQuery(person.id), enabled: preset !== null });
+  const today = new Intl.DateTimeFormat("en-CA").format(new Date());
+  const openFollowUps = (followUps.data ?? []).filter((f) => f.doneAt === null);
+  /** Ones whose time has come, ticked to start with: you'll most likely talk about them. */
+  const dueIds = openFollowUps
+    .filter((f) => f.dueAfter === null || f.dueAfter <= today)
+    .map((f) => f.id);
+  const tickedIds = ticked ?? new Set(dueIds);
 
   useEffect(() => {
     if (!preset) return;
@@ -225,7 +244,18 @@ function LogSheet({
     setDirection(preset.direction);
     setNote("");
     setNoting(false);
+    setTicked(null);
+    setNextText("");
+    setNextDate("");
+    setPlanningNext(false);
   }, [preset]);
+
+  const toggle = (id: string) => {
+    const next = new Set(tickedIds);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setTicked(next);
+  };
 
   const undo = useMutation({
     mutationFn: async (id: string) => unwrap(await api.contacts[":id"].$delete({ param: { id } })),
@@ -236,11 +266,26 @@ function LogSheet({
   const log = useMutation({
     mutationFn: async (body: ContactCreate) =>
       unwrap(await api.people[":id"].contacts.$post({ param: { id: person.id }, json: body })),
-    onSuccess: async ({ contact }, body) => {
+    onSuccess: async ({ contact, retry }, body) => {
       onClose();
       await queryClient.invalidateQueries({ queryKey: ["people"] });
-      toast.success(loggedMessage(person.name, body), {
-        action: { label: "Undo", onClick: () => undo.mutate(contact.id) },
+      const undoIt = { label: "Undo", onClick: () => undo.mutate(contact.id) };
+      // No answer: offer a quick "tried to call" message, with undo still to hand.
+      const link =
+        body.type === "call" && body.direction === "out" && body.outcome === "no_answer"
+          ? messageLink(person, MESSAGE_TEMPLATES.triedToCall(person.name))
+          : null;
+      toast.success(loggedMessage(person.name, body, retry?.occursOn ?? null), {
+        duration: link ? 10_000 : undefined,
+        ...(link
+          ? {
+              action: {
+                label: "Send a quick message",
+                onClick: () => window.open(link, "_blank", "noreferrer"),
+              },
+              cancel: undoIt,
+            }
+          : { action: undoIt }),
       });
     },
     onError: (err) => toast.error(err.message),
@@ -254,14 +299,19 @@ function LogSheet({
     }
   };
 
-  const save = (outcome: ContactOutcome) =>
+  const save = (outcome: ContactOutcome) => {
+    const talked = outcome !== "no_answer";
+    const done = openFollowUps.filter((f) => tickedIds.has(f.id)).map((f) => f.id);
     log.mutate({
       type,
       channel: type === "visit" ? "in_person" : channel,
       direction: type === "visit" ? "out" : direction,
       outcome,
       note: note.trim() || null,
+      ...(talked && done.length > 0 ? { followUpsDone: done } : {}),
+      ...(nextText.trim() ? { followUp: { text: nextText, dueAfter: nextDate || null } } : {}),
     });
+  };
 
   const outcomes = outcomeButtons(type, direction);
   const busy = log.isPending;
@@ -277,6 +327,22 @@ function LogSheet({
               : "Change the details below if they're not right."}
           </SheetDescription>
         </div>
+
+        {openFollowUps.length > 0 && (
+          <ChipRow label="Did you talk about…">
+            {openFollowUps.map((f) => (
+              <Chip key={f.id} active={tickedIds.has(f.id)} onClick={() => toggle(f.id)}>
+                {f.text}
+                {!dueIds.includes(f.id) && (
+                  <span className="opacity-70">
+                    {" "}
+                    · {followUpWhen(f.dueAfter, today).toLowerCase()}
+                  </span>
+                )}
+              </Chip>
+            ))}
+          </ChipRow>
+        )}
 
         <div className="grid gap-2">
           {outcomes.map((o, i) => (
@@ -340,6 +406,35 @@ function LogSheet({
           </Button>
         )}
 
+        {planningNext ? (
+          <div className="grid gap-2">
+            <Input
+              aria-label="Something to follow up"
+              placeholder={`e.g. Ask ${firstName(person.name)} how the move went`}
+              maxLength={200}
+              value={nextText}
+              onChange={(e) => setNextText(e.target.value)}
+              autoFocus
+            />
+            <div className="grid gap-1">
+              <label htmlFor="log-follow-up-date" className="text-muted-foreground text-xs">
+                From (optional)
+              </label>
+              <Input
+                id="log-follow-up-date"
+                type="date"
+                min={today}
+                value={nextDate}
+                onChange={(e) => setNextDate(e.target.value)}
+              />
+            </div>
+          </div>
+        ) : (
+          <Button variant="ghost" size="sm" onClick={() => setPlanningNext(true)}>
+            Something to follow up next time?
+          </Button>
+        )}
+
         <Button variant="link" className="text-muted-foreground" onClick={onClose}>
           Don't log this
         </Button>
@@ -376,11 +471,16 @@ function sheetTitle(name: string, type: ContactType, direction: ContactDirection
   return direction === "out" ? `Did you get through to ${name}?` : `${name} called`;
 }
 
-function loggedMessage(name: string, c: ContactCreate): string {
+function loggedMessage(name: string, c: ContactCreate, retryOn: string | null): string {
   if (c.outcome === "no_answer") {
-    return c.direction === "in"
-      ? `Noted that you missed ${name}'s call.`
-      : `No answer this time. Noted, so you can try ${name} again soon.`;
+    if (c.direction === "in") return `Noted that you missed ${name}'s call.`;
+    if (retryOn) {
+      const day = new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: "UTC" }).format(
+        new Date(`${retryOn}T00:00:00Z`),
+      );
+      return `No answer this time. ${name} is back in your plan for ${day}.`;
+    }
+    return `No answer this time. ${name} will come up again in a day or two.`;
   }
   if (c.outcome === "message") return `Logged your message for ${name}.`;
   if (c.type === "visit") return `Lovely. Logged seeing ${name}.`;

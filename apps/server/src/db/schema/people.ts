@@ -142,6 +142,14 @@ export const followUps = pgTable(
     /** Local date after which the follow-up boosts the person. */
     dueAfter: date("due_after", { mode: "string" }),
     doneAt: utc("done_at"),
+    /** The contact it was noted while logging; undoing that contact removes it. */
+    sourceContactId: uuid("source_contact_id").references(() => contacts.id, {
+      onDelete: "set null",
+    }),
+    /** The contact it was ticked off with; undoing that contact re-opens it. */
+    doneContactId: uuid("done_contact_id").references(() => contacts.id, {
+      onDelete: "set null",
+    }),
     createdAt: createdAt(),
   },
   (t) => [index("follow_ups_user_person_idx").on(t.userId, t.personId)],
@@ -189,6 +197,13 @@ export const planItems = pgTable(
     carriedFromId: uuid("carried_from_id"),
     /** The logged contact that marked this item done; undoing the contact re-opens it. */
     contactId: uuid("contact_id").references(() => contacts.id, { onDelete: "set null" }),
+    /**
+     * Set on a retry planned after a call nobody answered (Stage 15). Like a carry-over, it
+     * doesn't stop the planner filling the rest of its slot; undoing that call removes it.
+     */
+    retryContactId: uuid("retry_contact_id").references(() => contacts.id, {
+      onDelete: "set null",
+    }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

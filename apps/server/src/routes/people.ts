@@ -13,12 +13,13 @@ import {
   personProblem,
   staggeredClockStarts,
 } from "@pa/shared";
-import { desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { Hono } from "hono";
-import { circles, contacts, people, userSettings } from "../db/schema";
+import { circles, contacts, followUps, people, userSettings } from "../db/schema";
 import { type Scoped, scopedTransaction } from "../db/scoped";
 import type { AppEnv } from "../http";
-import { markDoneForContact } from "../planner/week";
+import { markDoneForContact, retryAfterNoAnswer } from "../planner/week";
+import { personFollowUpRoutes } from "./follow-ups";
 
 const notFound = { error: "Person not found." } as const;
 const noCircle = { error: "That circle wasn't found. Pick one of yours." } as const;
@@ -185,7 +186,7 @@ export const peopleRoutes = new Hono<AppEnv>()
     zValidator("json", ContactCreateSchema),
     async (c) => {
       const { id } = c.req.valid("param");
-      const { at: atInput, ...input } = c.req.valid("json");
+      const { at: atInput, followUpsDone, followUp, ...input } = c.req.valid("json");
       const { scoped, now } = c.var;
       const at = atInput ? new Date(atInput) : now;
       if (at.getTime() > now.getTime() + 5 * 60_000) {
@@ -229,12 +230,39 @@ export const peopleRoutes = new Hono<AppEnv>()
             localToday(now, settings?.timeZone ?? DEFAULTS.timeZone),
           );
         }
-        return { contact, person: updated };
+        // Follow-ups you talked about are ticked off with this contact, so undo re-opens them.
+        if (followUpsDone?.length) {
+          await tx.update(
+            followUps,
+            { doneAt: at, doneContactId: contact.id },
+            and(
+              inArray(followUps.id, followUpsDone),
+              eq(followUps.personId, id),
+              isNull(followUps.doneAt),
+            ),
+          );
+        }
+        if (followUp) {
+          await tx.insert(followUps, {
+            personId: id,
+            text: followUp.text,
+            dueAfter: followUp.dueAfter ?? null,
+            sourceContactId: contact.id,
+          });
+        }
+        // Nobody answered your call: try again in a day or two.
+        const retry =
+          input.type === "call" && input.direction === "out" && input.outcome === "no_answer"
+            ? await retryAfterNoAnswer(tx, now, id, contact.id)
+            : null;
+        return { contact, person: updated, retry };
       });
       if (!result) return c.json(notFound, 404);
       return c.json(result, 201);
     },
   )
+
+  .route("/", personFollowUpRoutes)
 
   .delete("/:id", zValidator("param", IdParamSchema), async (c) => {
     const { id } = c.req.valid("param");

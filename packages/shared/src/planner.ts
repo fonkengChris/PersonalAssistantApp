@@ -3,7 +3,7 @@
  * slot's minutes. Pure functions: the clock (`now`) is always passed in. CLAUDE.md
  * ("Due ratio", "Score", "Slot planner") is the source for every rule here.
  */
-import { daysBetween, daysInMonth, type IsoDate, isoDate, parseIsoDate } from "./dates";
+import { addDays, daysBetween, daysInMonth, type IsoDate, isoDate, parseIsoDate } from "./dates";
 import type { ContactMode } from "./defaults";
 import { fromLocal, type Interval, minutesOf, withinDailyHours } from "./zones";
 
@@ -31,6 +31,8 @@ export const PLANNER = {
   textMinutes: 3,
   /** Skipped people carried into a later slot: at most this many extra per slot. */
   carryCap: 3,
+  /** After a call nobody answered: try again from the next day, boosted for up to a week. */
+  retry: { afterDays: 1, forDays: 7 },
 } as const;
 
 // ---- Due ratio ----
@@ -129,10 +131,10 @@ export type PlannerPerson = Reachable & {
   anniversaryDay?: number | null;
   /** They called and you missed it, not yet returned. */
   missedCall?: boolean;
-  /** A dated follow-up is now due (Stage 15). */
-  followUpDue?: boolean;
-  /** A call that got no answer, to try again (Stage 15). */
-  noAnswerRetry?: boolean;
+  /** Earliest "bring it up from" date of their open, dated follow-ups (Stage 15). */
+  followUpFrom?: IsoDate | null;
+  /** Local date of your last call to them, when nobody answered and nothing came after it. */
+  noAnswerOn?: IsoDate | null;
   /** From `overlapShare`; left out means always reachable (no rarity boost). */
   overlapShare?: number;
 };
@@ -155,6 +157,17 @@ export type Candidate = {
   bonus: boolean;
 };
 
+/** A dated follow-up is due from its date on (inclusive). */
+export const followUpDue = (from: IsoDate | null | undefined, today: IsoDate) =>
+  from != null && from <= today;
+
+/** A no-answer call is worth retrying from the next day, for up to a week. */
+export function noAnswerRetryDue(noAnswerOn: IsoDate | null | undefined, today: IsoDate): boolean {
+  if (noAnswerOn == null) return false;
+  const { afterDays, forDays } = PLANNER.retry;
+  return today >= addDays(noAnswerOn, afterDays) && today <= addDays(noAnswerOn, forDays);
+}
+
 export function boostsFor(p: PlannerPerson, today: IsoDate): Boosts {
   const b = PLANNER.boosts;
   const soon = (m?: number | null, d?: number | null) =>
@@ -163,8 +176,8 @@ export function boostsFor(p: PlannerPerson, today: IsoDate): Boosts {
     occasion:
       soon(p.birthMonth, p.birthDay) || soon(p.anniversaryMonth, p.anniversaryDay) ? b.occasion : 0,
     missedCall: p.missedCall ? b.missedCall : 0,
-    followUp: p.followUpDue ? b.followUp : 0,
-    noAnswerRetry: p.noAnswerRetry ? b.noAnswerRetry : 0,
+    followUp: followUpDue(p.followUpFrom, today) ? b.followUp : 0,
+    noAnswerRetry: noAnswerRetryDue(p.noAnswerOn, today) ? b.noAnswerRetry : 0,
     rarity: b.rarityMax * (1 - Math.min(1, Math.max(0, p.overlapShare ?? 1))),
   };
 }

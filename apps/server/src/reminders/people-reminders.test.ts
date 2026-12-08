@@ -163,7 +163,9 @@ describe.skipIf(!url)("people reminders", () => {
   test("Sunday's week-ahead summary waits out quiet hours, then goes once", async () => {
     expect(await remind("2026-12-13T21:45:00Z")).toBe("nothing-due"); // quiet from 21:30
     expect(await remind("2026-12-14T08:30:00Z")).toBe("sent"); // Monday morning catch-up
-    const summary = sent.at(-1);
+    const summary = sent.find((p) => p.title === "Your week ahead");
+    // Mum's birthday on Wednesday gets its few-days-early reminder in the same tick (Stage 15).
+    expect(sent.at(-1)?.title).toBe("Mum's birthday is on Wednesday");
     expect(summary?.title).toBe("Your week ahead");
     expect(summary?.body).toMatch(/^\d+ calls? across \d+ slots?\. First up: Monday|Tuesday/);
     expect(summary?.url).toBe("/week");

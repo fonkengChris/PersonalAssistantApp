@@ -1,4 +1,4 @@
-import { localToday } from "@pa/shared";
+import { lastTimeLine, localToday } from "@pa/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { InferResponseType } from "hono/client";
@@ -26,6 +26,27 @@ const timeOf = (iso: string | Date) =>
 export function occurrenceLabel(o: PlanOccurrence, today: string): string {
   const day = formatDay(o.occursOn, today);
   return `${day === "Today" ? "Today" : day}, ${timeOf(o.start)}–${timeOf(o.end)}`;
+}
+
+/** Something to talk about: their follow-ups, and the note from last time. */
+function TalkAbout({ context }: { context: PlanItem["context"] }) {
+  const [first, ...rest] = context.followUps;
+  if (!first && !context.lastNote) return null;
+  return (
+    <div className="grid gap-0.5 text-xs">
+      {first && (
+        <span>
+          {first.text}
+          {rest.length > 0 && (
+            <span className="text-muted-foreground"> (and {rest.length} more)</span>
+          )}
+        </span>
+      )}
+      {context.lastNote && (
+        <span className="text-muted-foreground italic">{lastTimeLine(context.lastNote.text)}</span>
+      )}
+    </div>
+  );
 }
 
 const refreshPlan = (queryClient: ReturnType<typeof useQueryClient>) =>
@@ -91,6 +112,7 @@ export function PlanItemRow({
             </Badge>
           )}
           {item.carried && <Badge variant="secondary">from earlier</Badge>}
+          {item.retry && <Badge variant="secondary">trying again</Badge>}
           {done && (
             <span className="text-muted-foreground inline-flex items-center gap-1 text-xs">
               <Check className="size-3.5" aria-hidden /> done
@@ -100,6 +122,7 @@ export function PlanItemRow({
         <span className="text-muted-foreground text-xs">
           {item.person.circleName} · {item.reason}
         </span>
+        {item.status === "planned" && <TalkAbout context={item.context} />}
         {actions && item.status === "planned" && (
           <div className="mt-2 flex flex-wrap gap-2">
             <QuickContact person={item.person} mode={item.mode} />
@@ -188,6 +211,7 @@ export function TodayPeople() {
 
   return (
     <>
+      {w.shortfall && <ShortfallNote />}
       <Card className="gap-0 pb-0">
         <CardHeader className="pb-3">
           <CardTitle>{label}</CardTitle>
@@ -243,6 +267,7 @@ export function TodayPeople() {
                   <span className="text-muted-foreground text-xs">
                     {b.person.circleName} · {b.reason}
                   </span>
+                  <TalkAbout context={b.context} />
                 </div>
                 <QuickContact person={b.person} mode={b.mode} />
               </li>
@@ -251,6 +276,25 @@ export function TodayPeople() {
         </Card>
       )}
     </>
+  );
+}
+
+/**
+ * Shown when slots have kept slipping for two weeks: not a nag, just the capacity check again,
+ * since the plan may be asking for more time than there is.
+ */
+function ShortfallNote() {
+  return (
+    <Link
+      to="/settings"
+      hash="capacity"
+      className="bg-muted hover:bg-muted/70 block rounded-xl px-4 py-3 text-sm"
+    >
+      <span className="font-medium">Lately there's been more planned than time allows.</span>{" "}
+      <span className="text-muted-foreground">
+        That's completely normal. Have a look at whether it all fits, and adjust if you'd like.
+      </span>
+    </Link>
   );
 }
 

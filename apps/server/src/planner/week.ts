@@ -10,6 +10,9 @@
  * empty ones, or ones holding only people carried over, are (re)filled each time the plan is
  * opened, so people who become due get picked up.
  * "Re-plan the rest of the week" clears planned items in upcoming occurrences first.
+ *
+ * Stage 15 adds context (follow-ups, the note from last time), retries after a call nobody
+ * answered, and noticing a repeated shortfall.
  */
 import {
   addDays,
@@ -18,25 +21,36 @@ import {
   boostsFor,
   type ContactMode,
   DEFAULTS,
-  daysUntilAnnual,
   dueRatio,
   dueStatus,
   fillSlot,
+  followUpDue,
   type Interval,
   type IsoDate,
   isoWeekday,
   localToday,
   minutesOf,
   needsTextInstead,
+  occasionPhrase,
   overlapWithHours,
   PLANNER,
   type PlannerPerson,
   type SlotOccurrence,
   scoreCandidates,
+  shortfall,
   slotWindow,
+  upcomingOccasions,
 } from "@pa/shared";
-import { desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
-import { circles, contacts, people, planItems, timeSlots, userSettings } from "../db/schema";
+import { desc, eq, gte, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import {
+  circles,
+  contacts,
+  followUps,
+  people,
+  planItems,
+  timeSlots,
+  userSettings,
+} from "../db/schema";
 import { type Scoped, scopedTransaction } from "../db/scoped";
 
 const PLAN_DAYS = 7;
@@ -46,6 +60,11 @@ const LOOKAHEAD_DAYS = 14;
 type Item = typeof planItems.$inferSelect;
 type PersonRow = typeof people.$inferSelect;
 type SlotRow = typeof timeSlots.$inferSelect;
+type FollowUpRow = typeof followUps.$inferSelect;
+
+/** Carried over or a retry: such items don't stop the planner filling the rest of a slot. */
+const isExtra = (i: Pick<Item, "carriedFromId" | "retryContactId">) =>
+  i.carriedFromId !== null || i.retryContactId !== null;
 
 export type Occurrence = {
   key: string;
@@ -80,23 +99,36 @@ async function loadContext(scoped: Scoped, now: Date) {
   const textResetPercent = settings?.textResetPercent ?? DEFAULTS.textResetPercent;
   const today = localToday(now, timeZone);
 
-  const [rows, circleRows, slotRows, items, lastContacts] = await Promise.all([
-    scoped.findMany(people, isNull(people.archivedAt)),
-    scoped.findMany(circles),
-    scoped.findMany(timeSlots),
-    // A week back, to catch planned items whose slot has passed.
-    scoped.findMany(planItems, gte(planItems.occursOn, addDays(today, -7))),
-    scoped.db
-      .selectDistinctOn([contacts.personId], {
-        personId: contacts.personId,
-        direction: contacts.direction,
-        outcome: contacts.outcome,
-        type: contacts.type,
-      })
-      .from(contacts)
-      .where(scoped.owned(contacts))
-      .orderBy(contacts.personId, desc(contacts.at), desc(contacts.createdAt)),
-  ]);
+  const [rows, circleRows, slotRows, items, lastContacts, openFollowUps, lastNotes] =
+    await Promise.all([
+      scoped.findMany(people, isNull(people.archivedAt)),
+      scoped.findMany(circles),
+      scoped.findMany(timeSlots),
+      // Two weeks back: planned items whose slot has passed, and the shortfall check.
+      scoped.findMany(planItems, gte(planItems.occursOn, addDays(today, -14))),
+      scoped.db
+        .selectDistinctOn([contacts.personId], {
+          personId: contacts.personId,
+          direction: contacts.direction,
+          outcome: contacts.outcome,
+          type: contacts.type,
+          at: contacts.at,
+        })
+        .from(contacts)
+        .where(scoped.owned(contacts))
+        .orderBy(contacts.personId, desc(contacts.at), desc(contacts.createdAt)),
+      scoped.findMany(followUps, isNull(followUps.doneAt)),
+      // "Last time you talked about...": the newest contact with a note.
+      scoped.db
+        .selectDistinctOn([contacts.personId], {
+          personId: contacts.personId,
+          note: contacts.note,
+          at: contacts.at,
+        })
+        .from(contacts)
+        .where(scoped.owned(contacts, isNotNull(contacts.note)))
+        .orderBy(contacts.personId, desc(contacts.at), desc(contacts.createdAt)),
+    ]);
 
   const weight = new Map(circleRows.map((c) => [c.id, c.closenessWeight]));
   const circleName = new Map(circleRows.map((c) => [c.id, c.name]));
@@ -105,6 +137,30 @@ async function loadContext(scoped: Scoped, now: Date) {
     lastContacts
       .filter((c) => c.type === "call" && c.direction === "in" && c.outcome === "no_answer")
       .map((c) => c.personId),
+  );
+  // "No answer": your call is the latest thing between you, unanswered. Retried from tomorrow.
+  const noAnswerOn = new Map(
+    lastContacts
+      .filter((c) => c.type === "call" && c.direction === "out" && c.outcome === "no_answer")
+      .map((c) => [c.personId, localToday(c.at, timeZone)]),
+  );
+  const followUpsOf = new Map<string, FollowUpRow[]>();
+  for (const f of openFollowUps) {
+    const list = followUpsOf.get(f.personId) ?? [];
+    list.push(f);
+    followUpsOf.set(f.personId, list);
+  }
+  for (const list of followUpsOf.values()) {
+    list.sort(
+      (a, b) =>
+        (a.dueAfter ?? "").localeCompare(b.dueAfter ?? "") ||
+        a.createdAt.getTime() - b.createdAt.getTime(),
+    );
+  }
+  const followUpFrom = (personId: string) =>
+    followUpsOf.get(personId)?.find((f) => f.dueAfter !== null)?.dueAfter ?? null;
+  const lastNote = new Map(
+    lastNotes.map((n) => [n.personId, { text: n.note ?? "", at: n.at }] as const),
   );
   const planner = new Map<string, PlannerPerson>(
     rows.map((p) => [
@@ -124,6 +180,8 @@ async function loadContext(scoped: Scoped, now: Date) {
         anniversaryMonth: p.anniversaryMonth,
         anniversaryDay: p.anniversaryDay,
         missedCall: missed.has(p.id),
+        followUpFrom: followUpFrom(p.id),
+        noAnswerOn: noAnswerOn.get(p.id) ?? null,
       },
     ]),
   );
@@ -160,6 +218,8 @@ async function loadContext(scoped: Scoped, now: Date) {
     planOccurrences,
     items,
     occurrenceOf,
+    followUpsOf,
+    lastNote,
   };
 }
 
@@ -200,9 +260,7 @@ async function skipAndCarry(tx: Scoped, ctx: Context, item: Item, now: Date) {
           if (o.window.start <= now || o.key === occKey(item.slotId, item.occursOn)) return false;
           const here = ctx.items.filter((i) => occKey(i.slotId, i.occursOn) === o.key);
           if (here.some((i) => i.personId === item.personId)) return false;
-          if (
-            here.filter((i) => i.carriedFromId && i.status === "planned").length >= PLANNER.carryCap
-          ) {
+          if (here.filter((i) => isExtra(i) && i.status === "planned").length >= PLANNER.carryCap) {
             return false;
           }
           return suits(o, person, item.mode);
@@ -256,7 +314,7 @@ export async function ensureWeekPlan(scoped: Scoped, now: Date, { replan = false
     if (replan) {
       const upcoming = ctx.items.filter((i) => {
         const o = ctx.occurrenceOf(i);
-        return i.status === "planned" && !i.carriedFromId && o && o.window.start > now;
+        return i.status === "planned" && !isExtra(i) && o && o.window.start > now;
       });
       if (upcoming.length > 0) {
         await tx.delete(
@@ -301,7 +359,7 @@ export async function ensureWeekPlan(scoped: Scoped, now: Date, { replan = false
       }
       // A slot you've planned (or changed) stays as it is. One holding only people carried
       // over is still filled around them.
-      if (existing.some((i) => !i.carriedFromId)) continue;
+      if (existing.some((i) => !isExtra(i))) continue;
       if (o.window.end <= now) continue;
       const carriedMinutes = existing
         .filter((i) => i.status === "planned")
@@ -313,7 +371,21 @@ export async function ensureWeekPlan(scoped: Scoped, now: Date, { replan = false
       const here = new Set(existing.map((i) => i.personId));
       const virtual = [...ctx.planner.values()]
         .filter((p) => !here.has(p.id))
-        .map((p) => ({ ...p, clockStartedAt: clocks.get(p.id) ?? p.clockStartedAt }));
+        .map((p) => {
+          const clock = clocks.get(p.id);
+          if (!clock) return p;
+          // Already planned this week: that contact covers their follow-up, retry, missed
+          // call or occasion, so only their clock can bring them up again.
+          return {
+            ...p,
+            clockStartedAt: clock,
+            followUpFrom: null,
+            noAnswerOn: null,
+            missedCall: false,
+            birthMonth: null,
+            anniversaryMonth: null,
+          };
+        });
       const byIdVirtual = new Map(virtual.map((p) => [p.id, p]));
       const filled = fillSlot(
         { ...o.slot, lengthMin },
@@ -467,8 +539,72 @@ export async function markDoneForContact(
   );
 }
 
-/** Undoing a contact re-opens the plan items it marked done. */
+/**
+ * After a call nobody answered (Stage 15): their planned items up to today are set aside (not
+ * counted as a slip), and unless they're already planned from tomorrow on, a retry goes into
+ * the first suitable slot from tomorrow, so usually in a day or two. Returns that slot, if any.
+ */
+export async function retryAfterNoAnswer(
+  tx: Scoped,
+  now: Date,
+  personId: string,
+  contactId: string,
+): Promise<{ slotId: string; occursOn: IsoDate } | null> {
+  await lockPlan(tx);
+  const ctx = await loadContext(tx, now);
+  const person = ctx.planner.get(personId);
+  if (!person) return null;
+  const inPlan = new Set(ctx.planOccurrences.map((o) => o.key));
+  const mine = ctx.items.filter((i) => i.personId === personId && i.status === "planned");
+  const tried = mine.filter((i) => i.occursOn <= ctx.today);
+  if (tried.length > 0) {
+    await tx.update(
+      planItems,
+      { status: "skipped", contactId },
+      inArray(
+        planItems.id,
+        tried.map((i) => i.id),
+      ),
+    );
+  }
+  const tomorrow = addDays(ctx.today, 1);
+  if (mine.some((i) => i.occursOn >= tomorrow && inPlan.has(occKey(i.slotId, i.occursOn)))) {
+    return null;
+  }
+  const mode = tried[0]?.mode ?? person.mode;
+  const target = ctx.planOccurrences.find((o) => {
+    if (o.occursOn < tomorrow) return false;
+    const here = ctx.items.filter((i) => occKey(i.slotId, i.occursOn) === o.key);
+    if (here.some((i) => i.personId === personId)) return false;
+    if (here.filter((i) => isExtra(i) && i.status === "planned").length >= PLANNER.carryCap) {
+      return false;
+    }
+    return suits(o, person, mode);
+  });
+  if (!target) return null;
+  const [row] = await tx.insertOrSkip(planItems, {
+    slotId: target.slotId,
+    occursOn: target.occursOn,
+    personId,
+    mode,
+    status: "planned",
+    position: 100,
+    carriedFromId: tried[0]?.id ?? null,
+    retryContactId: contactId,
+  });
+  return row ? { slotId: target.slotId, occursOn: target.occursOn } : null;
+}
+
+/**
+ * Undoing a contact re-opens the plan items it settled (done, or set aside after no answer)
+ * and removes a retry it planned, if that hasn't happened yet.
+ */
 export async function reopenForContact(scoped: Scoped, contactId: string) {
+  await scoped.delete(
+    planItems,
+    eq(planItems.retryContactId, contactId),
+    eq(planItems.status, "planned"),
+  );
   await scoped.update(
     planItems,
     { status: "planned", contactId: null },
@@ -478,17 +614,6 @@ export async function reopenForContact(scoped: Scoped, contactId: string) {
 
 // ---- Views ----
 
-const DAY_NAMES = [
-  "",
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-  "Sunday",
-];
-
 /** A warm word on why someone's suggested. */
 function reasonFor(
   p: PersonRow,
@@ -496,27 +621,21 @@ function reasonFor(
   ratio: number,
   today: IsoDate,
   textInstead: boolean,
+  {
+    retry = false,
+    followUp = false,
+    slotDay = today,
+  }: { retry?: boolean; followUp?: boolean; slotDay?: IsoDate } = {},
 ): string {
-  const name = p.name;
   const parts: string[] = [];
-  if (b.missedCall) parts.push(`${name} tried to call you`);
-  if (b.occasion) {
-    const birthday =
-      p.birthMonth && p.birthDay ? daysUntilAnnual(p.birthMonth, p.birthDay, today) : 99;
-    const anniversary =
-      p.anniversaryMonth && p.anniversaryDay
-        ? daysUntilAnnual(p.anniversaryMonth, p.anniversaryDay, today)
-        : 99;
-    const [what, days] =
-      birthday <= anniversary ? ["birthday", birthday] : ["anniversary", anniversary];
-    parts.push(
-      days === 0
-        ? `It's their ${what} today`
-        : days === 1
-          ? `Their ${what} is tomorrow`
-          : `Their ${what} is on ${DAY_NAMES[isoWeekday(addDays(today, days))]}`,
-    );
-  }
+  if (b.missedCall) parts.push(`${p.name} tried to call you`);
+  // Only an occasion still to come on the slot's day is a reason to get in touch then.
+  const occasion = b.occasion
+    ? upcomingOccasions(p, today).find((o) => o.on >= slotDay)
+    : undefined;
+  if (occasion) parts.push(occasionPhrase(occasion));
+  if (b.noAnswerRetry || retry) parts.push("No answer last time, so worth another try");
+  if (b.followUp || followUp) parts.push("Something to follow up on");
   if (parts.length === 0) {
     const status = dueStatus(ratio);
     parts.push(
@@ -531,6 +650,19 @@ function reasonFor(
   }
   if (textInstead) parts.push("a message for now, as there's no good time for a call this week");
   return parts.join("; ");
+}
+
+/**
+ * Something to talk about: follow-ups to bring up by `on` (undated ones always), and the
+ * note from the last time you spoke.
+ */
+function contextFor(ctx: Context, personId: string, on: IsoDate) {
+  return {
+    followUps: (ctx.followUpsOf.get(personId) ?? [])
+      .filter((f) => f.dueAfter === null || f.dueAfter <= on)
+      .map((f) => ({ id: f.id, text: f.text })),
+    lastNote: ctx.lastNote.get(personId) ?? null,
+  };
 }
 
 export async function weekView(scoped: Scoped, now: Date) {
@@ -550,9 +682,17 @@ export async function weekView(scoped: Scoped, now: Date) {
       id: i.id,
       status: i.status,
       mode: i.mode,
-      carried: i.carriedFromId !== null,
+      carried: i.carriedFromId !== null && i.retryContactId === null,
+      /** Planned again after a call nobody answered. */
+      retry: i.retryContactId !== null,
       minutes: i.mode === "call" ? p.expectedCallMinutes : PLANNER.textMinutes,
-      reason: reasonFor(p, boostsFor(pp, ctx.today), ratio, ctx.today, textInstead),
+      reason: reasonFor(p, boostsFor(pp, ctx.today), ratio, ctx.today, textInstead, {
+        retry: i.retryContactId !== null,
+        // A follow-up due by the slot's day counts, even when viewed the day before.
+        followUp: followUpDue(pp.followUpFrom, o.occursOn),
+        slotDay: o.occursOn,
+      }),
+      context: contextFor(ctx, p.id, o.occursOn),
       person: {
         id: p.id,
         name: p.name,
@@ -603,6 +743,7 @@ export async function weekView(scoped: Scoped, now: Date) {
     };
     mode: ContactMode;
     reason: string;
+    context: ReturnType<typeof contextFor>;
   }[] = [];
   const focusOcc = focus && ctx.planOccurrences.find((o) => o.key === focus.key);
   if (focus && focusOcc) {
@@ -639,6 +780,7 @@ export async function weekView(scoped: Scoped, now: Date) {
             ctx.today,
             false,
           ),
+          context: contextFor(ctx, p.id, focusOcc.occursOn),
         },
       ];
     });
@@ -652,6 +794,16 @@ export async function weekView(scoped: Scoped, now: Date) {
     focusKey: focus?.key ?? null,
     occurrences,
     bonus,
+    /** Set when the plan has repeatedly asked for more time than there was: show the capacity check. */
+    shortfall: shortfall(
+      ctx.items.map((i) => ({
+        occursOn: i.occursOn,
+        status: i.status,
+        original: !isExtra(i),
+        noAnswer: i.status === "skipped" && i.contactId !== null,
+      })),
+      ctx.today,
+    ),
   };
 }
 

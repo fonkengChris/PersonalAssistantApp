@@ -1,11 +1,14 @@
 import { describe, expect, test } from "bun:test";
+import { addDays } from "./dates";
 import {
   type Candidate,
   daysUntilAnnual,
   dueRatio,
   dueStatus,
   fillSlot,
+  followUpDue,
   needsTextInstead,
+  noAnswerRetryDue,
   overlapShare,
   overlapWithHours,
   type PlannerPerson,
@@ -172,8 +175,8 @@ describe("scoreCandidates", () => {
   test("follow-ups and no-answer retries boost; ties go to the longer wait", () => {
     const got = scoreCandidates(
       [
-        person("x", 0.2, { followUpDue: true, closenessWeight: 0.5 }),
-        person("y", 0, { noAnswerRetry: true }),
+        person("x", 0.2, { followUpFrom: TODAY, closenessWeight: 0.5 }),
+        person("y", 0, { noAnswerOn: addDays(TODAY, -1) }),
         person("z2", 0.9),
         person("z1", 0.9),
       ],
@@ -182,6 +185,22 @@ describe("scoreCandidates", () => {
     );
     expect(got.map((c) => c.person.id)).toEqual(["z1", "z2", "x", "y"]);
     expect(got[2]?.score).toBeCloseTo(0.4);
+  });
+
+  test("a follow-up boosts from its date on, not before", () => {
+    expect(followUpDue("2026-12-15", "2026-12-14")).toBe(false);
+    expect(followUpDue("2026-12-15", "2026-12-15")).toBe(true);
+    expect(followUpDue(null, TODAY)).toBe(false);
+    const [c] = scoreCandidates([person("f", 0.1, { followUpFrom: "2026-12-20" })], NOW, TODAY);
+    expect(c).toBeUndefined();
+  });
+
+  test("a no-answer call is retried from the next day, for up to a week", () => {
+    expect(noAnswerRetryDue(TODAY, TODAY)).toBe(false);
+    expect(noAnswerRetryDue(TODAY, addDays(TODAY, 1))).toBe(true);
+    expect(noAnswerRetryDue(TODAY, addDays(TODAY, 7))).toBe(true);
+    expect(noAnswerRetryDue(TODAY, addDays(TODAY, 8))).toBe(false);
+    expect(noAnswerRetryDue(null, TODAY)).toBe(false);
   });
 
   test("people with no history start from their staggered seed", () => {

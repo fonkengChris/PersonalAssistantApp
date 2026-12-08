@@ -270,6 +270,26 @@ export const PeopleMoveSchema = z.strictObject({
 });
 export type PeopleMove = z.infer<typeof PeopleMoveSchema>;
 
+// ---- Follow-ups (Stage 15) ----
+
+const followUpFields = {
+  /** What to bring up, e.g. "Ask how the interview went". */
+  text: z.string().trim().min(1, "What would you like to follow up on?").max(200),
+  /** Bring it up from this local date on; null for "next time we talk" (no boost). */
+  dueAfter: isoDateString.nullable().optional(),
+};
+
+/** POST /api/people/:id/follow-ups. */
+export const FollowUpCreateSchema = z.strictObject(followUpFields);
+export type FollowUpCreate = z.input<typeof FollowUpCreateSchema>;
+
+/** PATCH /api/follow-ups/:id: edit it, or tick it off (done: true) and back. */
+export const FollowUpUpdateSchema = z
+  .strictObject({ ...followUpFields, done: z.boolean() })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, "Nothing to update");
+export type FollowUpUpdate = z.input<typeof FollowUpUpdateSchema>;
+
 // ---- Contacts (Stage 10) ----
 
 /** POST /api/people/:id/contacts: log a call, text or visit. */
@@ -282,6 +302,10 @@ export const ContactCreateSchema = z
     note: optionalText(1000),
     /** When it happened (ISO instant); defaults to now. */
     at: z.iso.datetime({ offset: true }).optional(),
+    /** Follow-ups you talked about: ticked off with this contact (Stage 15). */
+    followUpsDone: z.array(z.uuid()).max(20).optional(),
+    /** Something to bring up next time, noted while logging. */
+    followUp: z.strictObject(followUpFields).optional(),
   })
   .refine((c) => CHANNELS_FOR[c.type].includes(c.channel), {
     path: ["channel"],

@@ -2,7 +2,7 @@ import { zValidator } from "@hono/zod-validator";
 import { IdParamSchema } from "@pa/shared";
 import { and, eq, gt } from "drizzle-orm";
 import { Hono } from "hono";
-import { contacts, people } from "../db/schema";
+import { contacts, followUps, people } from "../db/schema";
 import { scopedTransaction } from "../db/scoped";
 import type { AppEnv } from "../http";
 import { reopenForContact } from "../planner/week";
@@ -17,8 +17,15 @@ export const contactRoutes = new Hono<AppEnv>()
     const restored = await scopedTransaction(c.var.scoped, async (tx) => {
       const contact = await tx.findOne(contacts, eq(contacts.id, id));
       if (!contact) return undefined;
-      // Plan items it marked done are planned again.
+      // Plan items it marked done are planned again; a retry it planned goes.
       await reopenForContact(tx, id);
+      // Follow-ups ticked off with it re-open; ones noted while logging it go.
+      await tx.update(
+        followUps,
+        { doneAt: null, doneContactId: null },
+        eq(followUps.doneContactId, id),
+      );
+      await tx.delete(followUps, eq(followUps.sourceContactId, id));
       await tx.delete(contacts, eq(contacts.id, id));
       const later = await tx.findOne(
         contacts,

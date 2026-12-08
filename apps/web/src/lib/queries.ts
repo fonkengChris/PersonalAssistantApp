@@ -87,6 +87,14 @@ export const contactsQuery = (personId: string) =>
     queryFn: async () => unwrap(await api.people[":id"].contacts.$get({ param: { id: personId } })),
   });
 
+/** Follow-ups for one person: open ones first. Under ["people"], so logging refreshes them. */
+export const followUpsQuery = (personId: string) =>
+  queryOptions({
+    queryKey: ["people", personId, "follow-ups"],
+    queryFn: async () =>
+      unwrap(await api.people[":id"]["follow-ups"].$get({ param: { id: personId } })),
+  });
+
 export const slotsQuery = queryOptions({
   queryKey: ["slots"],
   queryFn: async () => unwrap(await api.slots.$get()),
