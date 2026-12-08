@@ -1,21 +1,22 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { BillSettingsCard } from "@/components/bill-settings-card";
+import { CapacityCard } from "@/components/capacity-card";
+import { CirclesCard } from "@/components/circles-card";
 import { EmailCard } from "@/components/email-card";
 import { InstallCard, NotificationsCard } from "@/components/notifications-card";
 import { Page } from "@/components/page";
+import { SlotsCard } from "@/components/slots-card";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { authClient } from "@/lib/auth-client";
 import { disablePush } from "@/lib/push";
-import { circlesQuery } from "@/lib/queries";
 
 export const Route = createFileRoute("/_app/settings")({ component: Settings });
 
 function Settings() {
   const { session } = Route.useRouteContext();
-  const circles = useQuery(circlesQuery);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
 
@@ -37,37 +38,14 @@ function Settings() {
 
   return (
     <Page title="Settings">
+      <SlotsCard />
+      <CapacityCard />
       <NotificationsCard />
       <InstallCard />
       <BillSettingsCard />
       <EmailCard />
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Circles</CardTitle>
-          <CardDescription>How often you'd like to be in touch with each circle.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {circles.isPending ? (
-            <p className="text-muted-foreground text-sm">Loading…</p>
-          ) : circles.isError ? (
-            <p className="text-destructive text-sm">
-              Couldn't load your circles. Pull to try again.
-            </p>
-          ) : (
-            <ul className="grid gap-2 text-sm">
-              {circles.data.map((c) => (
-                <li key={c.id} className="flex justify-between">
-                  <span>{c.name}</span>
-                  <span className="text-muted-foreground">
-                    every {c.defaultRhythmDays} days by {c.defaultMode}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
+      <CirclesCard />
 
       <Card>
         <CardHeader>

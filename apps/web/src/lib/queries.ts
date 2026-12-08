@@ -86,3 +86,23 @@ export const contactsQuery = (personId: string) =>
     queryKey: ["people", personId, "contacts"],
     queryFn: async () => unwrap(await api.people[":id"].contacts.$get({ param: { id: personId } })),
   });
+
+export const slotsQuery = queryOptions({
+  queryKey: ["slots"],
+  queryFn: async () => unwrap(await api.slots.$get()),
+});
+
+/**
+ * Under ["people"] so any change to people or rhythms refreshes it; slot changes refresh it
+ * through `refreshSlots`.
+ */
+export const capacityQuery = queryOptions({
+  queryKey: ["people", "capacity"],
+  queryFn: async () => unwrap(await api.capacity.$get()),
+});
+
+export const refreshSlots = (queryClient: QueryClient) =>
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: ["slots"] }),
+    queryClient.invalidateQueries({ queryKey: capacityQuery.queryKey }),
+  ]);

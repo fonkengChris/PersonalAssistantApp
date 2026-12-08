@@ -5,6 +5,7 @@ import { ChevronRight, Contact, Globe, Plus, Search } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
+import { CapacityNote } from "@/components/capacity-card";
 import { Chip } from "@/components/chip";
 import { EmptyState, Page } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
@@ -135,6 +136,7 @@ function People() {
       title="People"
       intro={`${people.data.length} ${people.data.length === 1 ? "person" : "people"} you'd like to stay close to.`}
     >
+      <CapacityNote />
       {actions}
 
       <div className="grid gap-2">

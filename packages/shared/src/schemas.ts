@@ -11,16 +11,29 @@ import { daysInMonth, isIsoDate } from "./dates";
 import { CONTACT_MODES } from "./defaults";
 import { isTimeZone, normalisePhone } from "./people";
 
+const circleFields = {
+  name: z.string().trim().min(1, "Give the circle a name").max(40),
+  defaultRhythmDays: z.number().int().min(1).max(730),
+  defaultMode: z.enum(CONTACT_MODES),
+  closenessWeight: z.number().min(0.1).max(5),
+};
+
+/** POST /api/circles. */
+export const CircleCreateSchema = z.strictObject(circleFields);
+export type CircleCreate = z.infer<typeof CircleCreateSchema>;
+
 /** PATCH /api/circles/:id. Strict: unknown keys (like userId) are rejected. */
 export const CircleUpdateSchema = z
   .strictObject({
-    name: z.string().trim().min(1).max(40),
-    defaultRhythmDays: z.number().int().min(1).max(730),
-    defaultMode: z.enum(CONTACT_MODES),
-    closenessWeight: z.number().min(0.1).max(5),
+    ...circleFields,
+    /**
+     * Also move the circle's people who still use the old default rhythm or mode onto the new
+     * one. People with their own rhythm or mode are left alone.
+     */
+    applyToPeople: z.boolean(),
   })
   .partial()
-  .refine((v) => Object.keys(v).length > 0, "Nothing to update");
+  .refine(({ applyToPeople: _, ...v }) => Object.keys(v).length > 0, "Nothing to update");
 
 export type CircleUpdate = z.infer<typeof CircleUpdateSchema>;
 
@@ -279,3 +292,33 @@ export const ContactCreateSchema = z
     message: "A visit is always a meeting",
   });
 export type ContactCreate = z.input<typeof ContactCreateSchema>;
+
+// ---- Weekly time slots (Stage 12) ----
+
+const slotFields = {
+  /** ISO weekday: 1 = Monday ... 7 = Sunday. */
+  weekday: z.number().int().min(1).max(7),
+  /** Start in your time zone. */
+  startTime: clockTime,
+  lengthMin: z.number().int().min(5, "At least 5 minutes").max(480, "At most 8 hours"),
+  allowedModes: z
+    .array(z.enum(CONTACT_MODES))
+    .min(1, "Choose calls, messages or both")
+    .max(2)
+    .refine((m) => new Set(m).size === m.length, "Each kind only once"),
+  active: z.boolean(),
+};
+
+/** POST /api/slots. */
+export const SlotCreateSchema = z.strictObject({
+  ...slotFields,
+  active: slotFields.active.optional(),
+});
+export type SlotCreate = z.input<typeof SlotCreateSchema>;
+
+/** PATCH /api/slots/:id. */
+export const SlotUpdateSchema = z
+  .strictObject(slotFields)
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, "Nothing to update");
+export type SlotUpdate = z.input<typeof SlotUpdateSchema>;

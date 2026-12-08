@@ -18,6 +18,7 @@ import { paydayRoutes } from "./routes/payday";
 import { peopleRoutes } from "./routes/people";
 import { pushRoutes } from "./routes/push";
 import { settingsRoutes } from "./routes/settings";
+import { capacityRoutes, slotRoutes } from "./routes/slots";
 import { schedulerHealth } from "./scheduler/runs";
 
 export function createApp({
@@ -58,6 +59,8 @@ export function createApp({
     .route("/circles", circleRoutes)
     .route("/people", peopleRoutes)
     .route("/contacts", contactRoutes)
+    .route("/slots", slotRoutes)
+    .route("/capacity", capacityRoutes)
     .route("/accounts", accountRoutes)
     .route("/bills", billRoutes)
     .route("/push", pushRoutes)
