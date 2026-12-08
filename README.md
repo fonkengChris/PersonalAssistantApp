@@ -71,11 +71,11 @@ App icons are generated from `apps/web/public/icon.svg` with `bun run --filter @
 
 The server runs a pg-boss scheduler in the same process (jobs live in Postgres, schema `pgboss`):
 
-| Job                     | When                     | Does                                                          |
-| ----------------------- | ------------------------ | ------------------------------------------------------------- |
-| `tick`                  | every 5 minutes          | bill warnings (3 days ahead by default), outside quiet hours  |
-| `nightly`               | 03:15 London             | rolls bill dates a year ahead, prunes the run log             |
-| `refresh-bank-holidays` | Mondays 03:30 London     | refreshes the GOV.UK feed, then re-dates bills                |
+| Job                     | When                 | Does                                                         |
+| ----------------------- | -------------------- | ------------------------------------------------------------ |
+| `tick`                  | every 5 minutes      | bill warnings (3 days ahead by default), outside quiet hours |
+| `nightly`               | 03:15 London         | rolls bill dates a year ahead, prunes the run log            |
+| `refresh-bank-holidays` | Mondays 03:30 London | refreshes the GOV.UK feed, then re-dates bills               |
 
 Each warning is claimed in `reminders_sent` before it's sent, so two servers (or a retried job) never send it twice. Every run is logged in `scheduler_runs`; Settings shows when reminders were last checked and warns if ticks have stopped.
 
