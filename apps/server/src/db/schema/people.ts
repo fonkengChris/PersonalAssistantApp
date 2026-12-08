@@ -119,6 +119,9 @@ export const contacts = pgTable(
     note: text("note"),
     at: utc("at").notNull(),
     source: contactSource("source").notNull().default("manual"),
+    /** The person's clock and "last spoke" before this contact, so it can be undone. */
+    clockBefore: utc("clock_before"),
+    lastContactBefore: utc("last_contact_before"),
     createdAt: createdAt(),
   },
   (t) => [

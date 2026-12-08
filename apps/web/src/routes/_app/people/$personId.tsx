@@ -4,6 +4,8 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { ContactHistory } from "@/components/contact-history";
+import { ContactActions } from "@/components/contact-log";
 import { EmptyState, Page } from "@/components/page";
 import { PersonForm } from "@/components/person-form";
 import {
@@ -122,6 +124,8 @@ function PersonScreen() {
     <Page title={p.name}>
       {back}
 
+      <ContactActions person={p} />
+
       <Card>
         <CardContent>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
@@ -174,8 +178,10 @@ function PersonScreen() {
         </CardContent>
       </Card>
 
+      <ContactHistory personId={p.id} name={p.name} />
+
       <div className="grid gap-2">
-        <Button onClick={() => setEditing(true)} disabled={!circles.data}>
+        <Button variant="outline" onClick={() => setEditing(true)} disabled={!circles.data}>
           Edit
         </Button>
         <AlertDialog>

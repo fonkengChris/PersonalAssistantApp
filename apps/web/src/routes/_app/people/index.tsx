@@ -5,6 +5,7 @@ import { ChevronRight, Contact, Globe, Plus, Search } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
+import { Chip } from "@/components/chip";
 import { EmptyState, Page } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -298,28 +299,5 @@ function People() {
         </div>
       )}
     </Page>
-  );
-}
-
-function Chip({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={`inline-flex h-8 items-center gap-1 rounded-full border px-3 text-sm ${
-        active ? "bg-primary text-primary-foreground border-transparent" : "hover:bg-muted"
-      }`}
-    >
-      {children}
-    </button>
   );
 }

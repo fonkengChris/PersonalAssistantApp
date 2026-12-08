@@ -1,5 +1,8 @@
 import { zValidator } from "@hono/zod-validator";
 import {
+  applyContact,
+  ContactCreateSchema,
+  countsAsContact,
   DEFAULTS,
   IdParamSchema,
   PeopleImportSchema,
@@ -9,10 +12,10 @@ import {
   personProblem,
   staggeredClockStarts,
 } from "@pa/shared";
-import { eq, inArray, isNull } from "drizzle-orm";
+import { desc, eq, inArray, isNull } from "drizzle-orm";
 import { Hono } from "hono";
-import { circles, people, userSettings } from "../db/schema";
-import type { Scoped } from "../db/scoped";
+import { circles, contacts, people, userSettings } from "../db/schema";
+import { type Scoped, scopedTransaction } from "../db/scoped";
 import type { AppEnv } from "../http";
 
 const notFound = { error: "Person not found." } as const;
@@ -155,6 +158,70 @@ export const peopleRoutes = new Hono<AppEnv>()
       );
       if (!row) return c.json(notFound, 404);
       return c.json(row);
+    },
+  )
+
+  /** Contact history, newest first. */
+  .get("/:id/contacts", zValidator("param", IdParamSchema), async (c) => {
+    const { id } = c.req.valid("param");
+    const { scoped } = c.var;
+    const person = await scoped.findOne(people, eq(people.id, id));
+    if (!person) return c.json(notFound, 404);
+    const rows = await scoped.db
+      .select()
+      .from(contacts)
+      .where(scoped.owned(contacts, eq(contacts.personId, id)))
+      .orderBy(desc(contacts.at), desc(contacts.createdAt))
+      .limit(100);
+    return c.json(rows);
+  })
+
+  /** Log a call, text or visit, and move the person's clock by the reset rules. */
+  .post(
+    "/:id/contacts",
+    zValidator("param", IdParamSchema),
+    zValidator("json", ContactCreateSchema),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const { at: atInput, ...input } = c.req.valid("json");
+      const { scoped, now } = c.var;
+      const at = atInput ? new Date(atInput) : now;
+      if (at.getTime() > now.getTime() + 5 * 60_000) {
+        return c.json({ error: "That time hasn't happened yet." }, 400);
+      }
+      const settings = await scoped.findOne(userSettings);
+      const percent = settings?.textResetPercent ?? DEFAULTS.textResetPercent;
+
+      const result = await scopedTransaction(scoped, async (tx) => {
+        const person = await tx.findOne(people, eq(people.id, id));
+        if (!person) return null;
+        const [contact] = await tx.insert(contacts, {
+          ...input,
+          personId: id,
+          at,
+          source: "manual",
+          clockBefore: person.clockStartedAt,
+          lastContactBefore: person.lastContactAt,
+        });
+        const last = person.lastContactAt;
+        const [updated] = await tx.update(
+          people,
+          {
+            clockStartedAt: applyContact(
+              person.clockStartedAt,
+              person.mode,
+              { ...input, at },
+              percent,
+            ),
+            lastContactAt: countsAsContact(input.outcome) && (!last || at > last) ? at : last,
+          },
+          eq(people.id, id),
+        );
+        if (!contact || !updated) throw new Error("Logging a contact returned nothing");
+        return { contact, person: updated };
+      });
+      if (!result) return c.json(notFound, 404);
+      return c.json(result, 201);
     },
   )
 

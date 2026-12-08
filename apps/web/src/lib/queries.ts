@@ -79,3 +79,10 @@ export const personQuery = (id: string) =>
     queryKey: ["people", id],
     queryFn: async () => unwrap(await api.people[":id"].$get({ param: { id } })),
   });
+
+/** Contact history sits under ["people"], so logging refreshes the person, the list and this. */
+export const contactsQuery = (personId: string) =>
+  queryOptions({
+    queryKey: ["people", personId, "contacts"],
+    queryFn: async () => unwrap(await api.people[":id"].contacts.$get({ param: { id: personId } })),
+  });

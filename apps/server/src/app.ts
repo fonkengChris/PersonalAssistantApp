@@ -12,6 +12,7 @@ import type { Pusher } from "./push";
 import { accountRoutes } from "./routes/accounts";
 import { billRoutes } from "./routes/bills";
 import { circleRoutes } from "./routes/circles";
+import { contactRoutes } from "./routes/contacts";
 import { type EmailDeps, emailRoutes, publicEmailRoutes } from "./routes/email";
 import { paydayRoutes } from "./routes/payday";
 import { peopleRoutes } from "./routes/people";
@@ -56,6 +57,7 @@ export function createApp({
     })
     .route("/circles", circleRoutes)
     .route("/people", peopleRoutes)
+    .route("/contacts", contactRoutes)
     .route("/accounts", accountRoutes)
     .route("/bills", billRoutes)
     .route("/push", pushRoutes)

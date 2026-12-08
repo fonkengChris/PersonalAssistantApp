@@ -111,3 +111,21 @@ export const MONTH_NAMES: readonly string[] = MONTHS;
 export function describeDayMonth(month: number, day: number, year?: number | null): string {
   return `${day} ${MONTHS[month - 1] ?? ""}${year ? ` ${year}` : ""}`;
 }
+
+/** "Today, 14:05", "Yesterday, 09:30", "Tue 8 Dec, 18:00" (or with the year), in this device's time. */
+export function formatWhen(at: string | Date, now = new Date()): string {
+  const d = new Date(at);
+  const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" }).format(d);
+  const dayKey = (x: Date) => `${x.getFullYear()}-${x.getMonth()}-${x.getDate()}`;
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (dayKey(d) === dayKey(now)) return `Today, ${time}`;
+  if (dayKey(d) === dayKey(yesterday)) return `Yesterday, ${time}`;
+  const day = new Intl.DateTimeFormat("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    ...(d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
+  }).format(d);
+  return `${day}, ${time}`;
+}

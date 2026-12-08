@@ -1,5 +1,12 @@
 import { z } from "zod";
 import { BILL_FREQUENCIES, BILL_METHODS, type BillFrequency } from "./bills";
+import {
+  CHANNELS_FOR,
+  CONTACT_CHANNELS,
+  CONTACT_DIRECTIONS,
+  CONTACT_OUTCOMES,
+  CONTACT_TYPES,
+} from "./contact";
 import { daysInMonth, isIsoDate } from "./dates";
 import { CONTACT_MODES } from "./defaults";
 import { isTimeZone, normalisePhone } from "./people";
@@ -249,3 +256,26 @@ export const PeopleMoveSchema = z.strictObject({
   useCircleRhythm: z.boolean(),
 });
 export type PeopleMove = z.infer<typeof PeopleMoveSchema>;
+
+// ---- Contacts (Stage 10) ----
+
+/** POST /api/people/:id/contacts: log a call, text or visit. */
+export const ContactCreateSchema = z
+  .strictObject({
+    type: z.enum(CONTACT_TYPES),
+    channel: z.enum(CONTACT_CHANNELS),
+    direction: z.enum(CONTACT_DIRECTIONS),
+    outcome: z.enum(CONTACT_OUTCOMES),
+    note: optionalText(1000),
+    /** When it happened (ISO instant); defaults to now. */
+    at: z.iso.datetime({ offset: true }).optional(),
+  })
+  .refine((c) => CHANNELS_FOR[c.type].includes(c.channel), {
+    path: ["channel"],
+    message: "That channel doesn't go with that kind of contact",
+  })
+  .refine((c) => c.type !== "visit" || c.outcome === "reached", {
+    path: ["outcome"],
+    message: "A visit is always a meeting",
+  });
+export type ContactCreate = z.input<typeof ContactCreateSchema>;
