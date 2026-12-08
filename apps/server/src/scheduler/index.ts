@@ -5,6 +5,7 @@ import { syncAllBillEvents } from "../bills/sync-all";
 import type { Executor } from "../db/client";
 import type { Pusher } from "../push";
 import { runBillReminders } from "../reminders/bill-reminders";
+import { type DigestDeps, runWeeklyDigests } from "../reminders/weekly-digest";
 import { pingHealthcheck, pruneRuns, recordRun, reportMissedTicks } from "./runs";
 
 /**
@@ -14,7 +15,7 @@ import { pingHealthcheck, pruneRuns, recordRun, reportMissedTicks } from "./runs
  * scheduler_runs. Sending exactly once is still guaranteed by reminders_sent, not by pg-boss.
  */
 export const JOBS = {
-  /** Every 5 minutes: bill reminders and payday; slot reminders from Stage 14. */
+  /** Every 5 minutes: bill reminders, payday, the Sunday email; slot reminders from Stage 14. */
   tick: "tick",
   /** Nightly: roll bill events forward, prune the run log. */
   nightly: "nightly",
@@ -27,6 +28,8 @@ export type SchedulerDeps = {
   db: Executor;
   /** Null when push isn't configured: the tick still runs and logs, but sends nothing. */
   pusher: Pusher | null;
+  /** Null when email isn't configured: no Sunday digest. */
+  digest?: DigestDeps | null;
   /** healthchecks.io ping URL for the tick; empty = no pings. */
   healthcheckUrl?: string;
   clock?: () => Date;
@@ -38,6 +41,7 @@ export type SchedulerDeps = {
 export function jobHandlers({
   db,
   pusher,
+  digest = null,
   healthcheckUrl = "",
   clock = () => new Date(),
 }: SchedulerDeps) {
@@ -47,7 +51,9 @@ export function jobHandlers({
       try {
         const result = await recordRun(db, JOBS.tick, async () => {
           await reportMissedTicks(db, now);
-          return pusher ? await runBillReminders(db, pusher, now) : null;
+          const push = pusher ? await runBillReminders(db, pusher, now) : null;
+          const email = digest ? await runWeeklyDigests(db, digest, now) : null;
+          return { push, email };
         });
         await pingHealthcheck(healthcheckUrl, "success");
         return result;

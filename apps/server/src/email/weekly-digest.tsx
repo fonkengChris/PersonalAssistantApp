@@ -1,0 +1,180 @@
+import { changePhrase, formatPence, type IsoDate } from "@pa/shared";
+import {
+  Body,
+  Container,
+  Head,
+  Heading,
+  Hr,
+  Html,
+  Link,
+  Preview,
+  Section,
+  Text,
+} from "@react-email/components";
+
+export type DigestBill = {
+  name: string;
+  accountName: string;
+  dueOn: IsoDate;
+  amountPence: number;
+  currency: string;
+  previousAmountPence: number | null;
+  manual: boolean;
+  covered: boolean;
+};
+
+export type DigestPayday = {
+  on: IsoDate;
+  /** The payday after it: the plan covers bills up to then. */
+  until: IsoDate;
+  accounts: { name: string; totalPence: number; covered: boolean }[];
+};
+
+export type DigestData = {
+  firstName: string;
+  today: IsoDate;
+  from: IsoDate;
+  to: IsoDate;
+  bills: DigestBill[];
+  totalPence: number;
+  payday: DigestPayday | null;
+};
+
+export type DigestLinks = {
+  bills: string;
+  payday: string;
+  settings: string;
+  unsubscribe: string;
+};
+
+const day = (iso: IsoDate) =>
+  new Intl.DateTimeFormat("en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  }).format(new Date(`${iso}T00:00:00Z`));
+/** "Mon 21 Dec" (no comma, whatever the ICU version prefers). */
+const shortDay = (iso: IsoDate) => {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  }).formatToParts(new Date(`${iso}T00:00:00Z`));
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("weekday")} ${get("day")} ${get("month")}`;
+};
+const weekdayName = (iso: IsoDate) =>
+  new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: "UTC" }).format(
+    new Date(`${iso}T00:00:00Z`),
+  );
+
+/** The subject line: what matters most, first. */
+export function digestSubject(d: DigestData): string {
+  const n = d.bills.length;
+  const bills =
+    n === 0 ? "nothing leaving" : `${n} bill${n === 1 ? "" : "s"}, ${formatPence(d.totalPence)}`;
+  return d.payday
+    ? `Your week ahead: payday ${weekdayName(d.payday.on)}, ${bills}`
+    : `Your week ahead: ${bills}`;
+}
+
+const text = { fontSize: "15px", lineHeight: "22px", color: "#18181b", margin: "0 0 12px" };
+const muted = { ...text, color: "#71717a", fontSize: "13px" };
+const row = { fontSize: "15px", lineHeight: "22px", margin: "0", color: "#18181b" };
+
+export function WeeklyDigest({ data, links }: { data: DigestData; links: DigestLinks }) {
+  const preview =
+    data.bills.length === 0
+      ? "Nothing leaves your accounts this week."
+      : `${formatPence(data.totalPence)} leaves your accounts this week.`;
+  return (
+    <Html lang="en-GB">
+      <Head />
+      <Preview>{preview}</Preview>
+      <Body
+        style={{
+          backgroundColor: "#fafafa",
+          fontFamily: "system-ui, -apple-system, Segoe UI, sans-serif",
+        }}
+      >
+        <Container
+          style={{
+            maxWidth: "520px",
+            margin: "0 auto",
+            padding: "24px",
+            backgroundColor: "#ffffff",
+          }}
+        >
+          <Heading as="h1" style={{ fontSize: "22px", margin: "0 0 8px", color: "#18181b" }}>
+            Your week ahead
+          </Heading>
+          <Text style={text}>
+            Hi {data.firstName}, here's what's coming up from {shortDay(data.from)} to{" "}
+            {shortDay(data.to)}.
+          </Text>
+
+          {data.payday && (
+            <Section
+              style={{
+                backgroundColor: "#fef3c7",
+                borderRadius: "8px",
+                padding: "12px 16px",
+                margin: "8px 0 16px",
+              }}
+            >
+              <Text style={{ ...text, fontWeight: 600 }}>Payday is {day(data.payday.on)}</Text>
+              <Text style={text}>To cover your bills until {day(data.payday.until)}, move:</Text>
+              {data.payday.accounts.map((a) => (
+                <Text key={a.name} style={row}>
+                  {a.name}: <strong>{formatPence(a.totalPence)}</strong>
+                  {a.covered ? " (already covered)" : ""}
+                </Text>
+              ))}
+              <Text style={{ ...muted, margin: "12px 0 0" }}>
+                <Link href={links.payday}>Open the payday plan</Link> to tick accounts off as you
+                go.
+              </Text>
+            </Section>
+          )}
+
+          <Heading as="h2" style={{ fontSize: "17px", margin: "16px 0 8px", color: "#18181b" }}>
+            Leaving this week
+          </Heading>
+          {data.bills.length === 0 ? (
+            <Text style={text}>Nothing leaves your accounts this week. Enjoy the quiet.</Text>
+          ) : (
+            <>
+              {data.bills.map((b) => (
+                <Section key={`${b.name}-${b.dueOn}`} style={{ margin: "0 0 10px" }}>
+                  <Text style={row}>
+                    <strong>{b.name}</strong>: {formatPence(b.amountPence, b.currency)}
+                    {b.previousAmountPence !== null &&
+                      ` (${changePhrase(b.amountPence, b.previousAmountPence, b.currency)})`}
+                  </Text>
+                  <Text style={{ ...muted, margin: "0" }}>
+                    {shortDay(b.dueOn)} from {b.accountName}
+                    {b.manual ? ", one you pay yourself" : ""}
+                    {b.covered ? ", covered" : ""}
+                  </Text>
+                </Section>
+              ))}
+              <Text style={{ ...text, marginTop: "12px" }}>
+                <strong>{formatPence(data.totalPence)}</strong> in all.{" "}
+                <Link href={links.bills}>See your bills</Link>
+              </Text>
+            </>
+          )}
+
+          <Hr style={{ borderColor: "#e4e4e7", margin: "24px 0 12px" }} />
+          <Text style={muted}>
+            You get this every Sunday evening, as a backup to notifications.{" "}
+            <Link href={links.settings}>Email preferences</Link> ·{" "}
+            <Link href={links.unsubscribe}>Unsubscribe</Link>
+          </Text>
+        </Container>
+      </Body>
+    </Html>
+  );
+}

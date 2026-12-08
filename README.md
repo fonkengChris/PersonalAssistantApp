@@ -79,6 +79,8 @@ The server runs a pg-boss scheduler in the same process (jobs live in Postgres, 
 
 Direct debits get one warning (3 days ahead by default; covered accounts on the payday plan stay quiet). Bills you pay yourself get a daily nudge until marked paid (up to 7 days after the due date). Renewals come 4 weeks ahead, trial ends 3 days ahead, and on payday a summary of what to move into each account. Each reminder is claimed in `reminders_sent` before it's sent, so two servers (or a retried job) never send it twice. Every run is logged in `scheduler_runs`; Settings shows when reminders were last checked and warns if ticks have stopped.
 
+**Weekly email:** on Sunday from 18:00 (your time zone) the tick emails you the week's bills, plus the payday plan when payday falls in that week. It's sent once (claimed in `reminders_sent`), and catches up until Monday midday if the server was down. Set `RESEND_API_KEY` in `.env` (from resend.com) and restart. Until your own domain is set up (Stage 18), the default sender `onboarding@resend.dev` only delivers to the email address on your Resend account, so sign in to the app with that same address. Settings has "Send this week's email to me now" and an on/off switch; every email has an unsubscribe link (and one-click List-Unsubscribe headers).
+
 **Alerts when it stops:** create a check on healthchecks.io (period 5 minutes, grace 10 minutes), put its ping URL in `HEALTHCHECKS_PING_URL`, and restart. Each tick pings it; a failed tick pings `/fail`; no pings (server stopped) sets off the alert.
 
 `SCHEDULER=off` runs a process without the scheduler (only if another process runs it).

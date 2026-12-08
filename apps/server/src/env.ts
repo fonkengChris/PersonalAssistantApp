@@ -33,6 +33,13 @@ const EnvSchema = z
     VAPID_PRIVATE_KEY: z.string().default(""),
     /** Who push services can contact about this sender: `mailto:you@example.com` or an https URL. */
     VAPID_SUBJECT: z.string().default(""),
+    /** Resend API key for the weekly email. Empty = email is off. */
+    RESEND_API_KEY: z.string().default(""),
+    /**
+     * Sender. Until your own domain is set up (Stage 18), Resend's test sender only delivers to
+     * the email address on your Resend account.
+     */
+    EMAIL_FROM: z.string().min(3).default("Personal Assistant <onboarding@resend.dev>"),
     /** Runs the reminder scheduler in this process. "off" for a second API-only process. */
     SCHEDULER: z.enum(["on", "off"]).default("on"),
     /** healthchecks.io ping URL for the 5-minute tick: alerts you if reminders stop. Optional. */
@@ -81,4 +88,11 @@ export function pushConfig(env: Env): PushConfig | null {
     privateKey: env.VAPID_PRIVATE_KEY,
     subject: env.VAPID_SUBJECT,
   };
+}
+
+export type EmailConfig = { apiKey: string; from: string };
+
+/** Email settings, or null when email is switched off. */
+export function emailConfig(env: Env): EmailConfig | null {
+  return env.RESEND_API_KEY ? { apiKey: env.RESEND_API_KEY, from: env.EMAIL_FROM } : null;
 }

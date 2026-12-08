@@ -1,5 +1,5 @@
 import * as Sentry from "@sentry/bun";
-import { parseEnv, pushConfig } from "./env";
+import { emailConfig, parseEnv, pushConfig } from "./env";
 
 const env = parseEnv(); // throws, listing every problem, if the environment is incomplete
 
@@ -20,6 +20,7 @@ const { serveWebApp } = await import("./static");
 const { ensureBankHolidays } = await import("./bank-holidays");
 const { createPusher } = await import("./push");
 const { startScheduler } = await import("./scheduler");
+const { createMailer } = await import("./email/mailer");
 
 const { db } = createDb(env.DATABASE_URL);
 const auth = createAuth(db, env);
@@ -27,7 +28,12 @@ void ensureBankHolidays(db); // first start only; in the background, never block
 const push = pushConfig(env);
 if (!push) console.warn("Push notifications are off: set VAPID keys (`bun run push:keys`).");
 const pusher = push && createPusher(push);
-const app = createApp({ db, auth, pusher });
+const mail = emailConfig(env);
+if (!mail) console.warn("Email is off: set RESEND_API_KEY for the weekly digest.");
+const digest = mail
+  ? { mailer: createMailer(mail), appUrl: env.BETTER_AUTH_URL, secret: env.BETTER_AUTH_SECRET }
+  : null;
+const app = createApp({ db, auth, pusher, email: { digest, secret: env.BETTER_AUTH_SECRET } });
 if (env.WEB_DIST_DIR) serveWebApp(app, env.WEB_DIST_DIR);
 
 // The scheduler runs in this process (rule 5: it must never sleep, hence an always-on server).
@@ -37,6 +43,7 @@ const scheduler =
         connectionString: env.DATABASE_URL,
         db,
         pusher,
+        digest,
         healthcheckUrl: env.HEALTHCHECKS_PING_URL,
       })
     : null;

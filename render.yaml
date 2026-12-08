@@ -44,3 +44,7 @@ services:
         sync: false
       - key: HEALTHCHECKS_PING_URL # healthchecks.io check for the 5-minute tick (optional)
         sync: false
+      - key: RESEND_API_KEY # weekly email (Resend)
+        sync: false
+      - key: EMAIL_FROM # e.g. Personal Assistant <hello@your-domain>, once the domain is verified
+        sync: false

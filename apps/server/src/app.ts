@@ -12,6 +12,7 @@ import type { Pusher } from "./push";
 import { accountRoutes } from "./routes/accounts";
 import { billRoutes } from "./routes/bills";
 import { circleRoutes } from "./routes/circles";
+import { type EmailDeps, emailRoutes, publicEmailRoutes } from "./routes/email";
 import { paydayRoutes } from "./routes/payday";
 import { pushRoutes } from "./routes/push";
 import { settingsRoutes } from "./routes/settings";
@@ -22,11 +23,14 @@ export function createApp({
   auth,
   clock = () => new Date(),
   pusher = null,
+  email = null,
 }: {
   db: Db;
   auth: Auth;
   /** Web Push sender; null leaves push off. */
   pusher?: Pusher | null;
+  /** The weekly email and unsubscribe links; null leaves email off. */
+  email?: EmailDeps | null;
   /** Source of "now"; tests pass a fixed one. */
   clock?: () => Date;
 }) {
@@ -55,6 +59,7 @@ export function createApp({
     .route("/push", pushRoutes)
     .route("/payday", paydayRoutes)
     .route("/settings", settingsRoutes)
+    .route("/email", emailRoutes(email))
     /** Whether reminders are being checked on time (rule 5: surface missed runs). */
     .get("/scheduler", async (c) => c.json(await schedulerHealth(db, c.var.now)));
 
@@ -63,6 +68,7 @@ export function createApp({
     .get("/health", (c) => c.json({ ok: true }))
     .get("/hello", (c) => c.json<HelloResponse>({ message: `Hello from the ${APP_NAME} server` }))
     .on(["GET", "POST"], "/auth/*", (c) => auth.handler(c.req.raw))
+    .route("/email", publicEmailRoutes(db, email))
     .route("/", protectedApi);
 
   const app = new Hono().use(logger()).route("/api", api);

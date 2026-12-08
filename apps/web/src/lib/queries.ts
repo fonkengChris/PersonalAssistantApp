@@ -63,3 +63,8 @@ export const refreshBillData = (queryClient: QueryClient) =>
     queryClient.invalidateQueries({ queryKey: ["bills"] }),
     queryClient.invalidateQueries({ queryKey: ["payday"] }),
   ]);
+
+export const emailQuery = queryOptions({
+  queryKey: ["email"],
+  queryFn: async () => unwrap(await api.email.$get()),
+});

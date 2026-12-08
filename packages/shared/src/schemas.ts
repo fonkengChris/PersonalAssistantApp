@@ -79,6 +79,7 @@ export const SettingsUpdateSchema = z
       adjust: z.enum(["previous_working_day", "next_working_day"]),
     }),
     billWarningDays: z.number().int().min(1).max(14),
+    weeklyEmail: z.boolean(),
   })
   .partial()
   .refine((v) => Object.keys(v).length > 0, "Nothing to update");

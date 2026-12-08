@@ -284,7 +284,7 @@ Bills come before people: they are simpler, the stakes (money) are higher, and t
 - [x] Stage 5: Installable app and push
 - [x] Stage 6: Scheduler
 - [x] Stage 7: Payday plan and bill extras
-- [ ] Stage 8: Weekly email digest
+- [x] Stage 8: Weekly email digest
 - [ ] Stage 9: People and circles
 - [ ] Stage 10: Logging contact
 - [ ] Stage 11: Planner core
