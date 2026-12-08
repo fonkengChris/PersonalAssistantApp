@@ -285,7 +285,7 @@ Bills come before people: they are simpler, the stakes (money) are higher, and t
 - [x] Stage 6: Scheduler
 - [x] Stage 7: Payday plan and bill extras
 - [x] Stage 8: Weekly email digest
-- [ ] Stage 9: People and circles
+- [x] Stage 9: People and circles
 - [ ] Stage 10: Logging contact
 - [ ] Stage 11: Planner core
 - [ ] Stage 12: Time slots and capacity check

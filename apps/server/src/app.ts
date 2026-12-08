@@ -14,6 +14,7 @@ import { billRoutes } from "./routes/bills";
 import { circleRoutes } from "./routes/circles";
 import { type EmailDeps, emailRoutes, publicEmailRoutes } from "./routes/email";
 import { paydayRoutes } from "./routes/payday";
+import { peopleRoutes } from "./routes/people";
 import { pushRoutes } from "./routes/push";
 import { settingsRoutes } from "./routes/settings";
 import { schedulerHealth } from "./scheduler/runs";
@@ -54,6 +55,7 @@ export function createApp({
       return c.json({ user: c.var.user, settings: settings ?? null });
     })
     .route("/circles", circleRoutes)
+    .route("/people", peopleRoutes)
     .route("/accounts", accountRoutes)
     .route("/bills", billRoutes)
     .route("/push", pushRoutes)

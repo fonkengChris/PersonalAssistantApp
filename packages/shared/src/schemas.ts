@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { BILL_FREQUENCIES, BILL_METHODS, type BillFrequency } from "./bills";
-import { isIsoDate } from "./dates";
+import { daysInMonth, isIsoDate } from "./dates";
 import { CONTACT_MODES } from "./defaults";
+import { isTimeZone, normalisePhone } from "./people";
 
 /** PATCH /api/circles/:id. Strict: unknown keys (like userId) are rejected. */
 export const CircleUpdateSchema = z
@@ -95,3 +96,156 @@ export type PaydayCover = z.infer<typeof PaydayCoverSchema>;
 
 /** POST /api/bill-events/:id/paid: mark a collection you pay yourself as paid (or not). */
 export const BillEventPaidSchema = z.strictObject({ paid: z.boolean() });
+
+// ---- People (Stage 9) ----
+
+/**
+ * A phone number as typed; normalised to E.164 on the way in (rule 8). Empty means none.
+ * Left out of a PATCH, it stays undefined, so the number isn't touched.
+ */
+const phoneInput = z
+  .string()
+  .trim()
+  .max(40)
+  .nullable()
+  .optional()
+  .transform((s, ctx) => {
+    if (s === undefined) return undefined;
+    if (s === null || s === "") return null;
+    const e164 = normalisePhone(s);
+    if (!e164) {
+      ctx.addIssue({ code: "custom", message: "That doesn't look like a phone number" });
+      return z.NEVER;
+    }
+    return e164;
+  });
+
+const clockTime = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d(:00)?$/, "Use a time like 09:00")
+  .transform((s) => s.slice(0, 5));
+
+const personFields = {
+  name: z.string().trim().min(1, "What do you call them?").max(80),
+  circleId: z.uuid(),
+  phone: phoneInput,
+  whatsapp: phoneInput,
+  /** Defaults to the circle's rhythm and mode when left out on create. */
+  rhythmDays: z.number().int().min(1).max(730),
+  mode: z.enum(CONTACT_MODES),
+  expectedCallMinutes: z.number().int().min(1).max(240),
+  timeZone: z.string().refine(isTimeZone, "Pick a time zone from the list"),
+  acceptableStart: clockTime,
+  acceptableEnd: clockTime,
+  birthMonth: z.number().int().min(1).max(12).nullable(),
+  birthDay: z.number().int().min(1).max(31).nullable(),
+  birthYear: z.number().int().min(1900).max(2100).nullable(),
+  anniversaryMonth: z.number().int().min(1).max(12).nullable(),
+  anniversaryDay: z.number().int().min(1).max(31).nullable(),
+  notes: optionalText(2000),
+};
+
+type PersonShape = {
+  acceptableStart?: string;
+  acceptableEnd?: string;
+  birthMonth?: number | null;
+  birthDay?: number | null;
+  birthYear?: number | null;
+  anniversaryMonth?: number | null;
+  anniversaryDay?: number | null;
+};
+
+const dayFits = (month: number, day: number, year?: number | null) =>
+  day <= daysInMonth(year ?? 2000, month); // no year: allow 29 Feb
+
+/**
+ * Checks that span fields: hours run forwards within a day, and birthday/anniversary month
+ * and day come together and make a real date. Returns a friendly message, or null when fine.
+ * Used on the parsed body for create, and on the merged person for PATCH.
+ */
+export function personProblem(p: PersonShape): string | null {
+  if (
+    p.acceptableStart &&
+    p.acceptableEnd &&
+    p.acceptableStart.slice(0, 5) >= p.acceptableEnd.slice(0, 5)
+  ) {
+    return "Their good hours need to end after they start.";
+  }
+  if ((p.birthMonth == null) !== (p.birthDay == null)) return "A birthday needs a day and a month.";
+  if (
+    p.birthMonth != null &&
+    p.birthDay != null &&
+    !dayFits(p.birthMonth, p.birthDay, p.birthYear)
+  ) {
+    return "That birthday isn't a real date.";
+  }
+  if (p.birthYear != null && p.birthMonth == null) return "A birth year needs a day and month too.";
+  if ((p.anniversaryMonth == null) !== (p.anniversaryDay == null)) {
+    return "An anniversary needs a day and a month.";
+  }
+  if (
+    p.anniversaryMonth != null &&
+    p.anniversaryDay != null &&
+    !dayFits(p.anniversaryMonth, p.anniversaryDay)
+  ) {
+    return "That anniversary isn't a real date.";
+  }
+  return null;
+}
+
+const personRefine = <S extends z.ZodType<PersonShape>>(schema: S) =>
+  schema.superRefine((v, ctx) => {
+    const problem = personProblem(v);
+    if (problem) ctx.addIssue({ code: "custom", message: problem });
+  });
+
+/** POST /api/people. Only name and circle are required; the rest come from the circle or defaults. */
+export const PersonCreateSchema = personRefine(
+  z.strictObject({
+    ...personFields,
+    rhythmDays: personFields.rhythmDays.optional(),
+    mode: personFields.mode.optional(),
+    expectedCallMinutes: personFields.expectedCallMinutes.optional(),
+    timeZone: personFields.timeZone.optional(),
+    acceptableStart: personFields.acceptableStart.optional(),
+    acceptableEnd: personFields.acceptableEnd.optional(),
+    birthMonth: personFields.birthMonth.optional(),
+    birthDay: personFields.birthDay.optional(),
+    birthYear: personFields.birthYear.optional(),
+    anniversaryMonth: personFields.anniversaryMonth.optional(),
+    anniversaryDay: personFields.anniversaryDay.optional(),
+  }),
+);
+export type PersonCreate = z.input<typeof PersonCreateSchema>;
+
+/** PATCH /api/people/:id. Cross-field rules are checked against the merged person on the server. */
+export const PersonUpdateSchema = z
+  .strictObject(personFields)
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, "Nothing to update");
+export type PersonUpdate = z.input<typeof PersonUpdateSchema>;
+
+/** POST /api/people/import: contacts picked on the phone, all into one circle to start with. */
+export const PeopleImportSchema = z.strictObject({
+  circleId: z.uuid(),
+  people: z
+    .array(
+      z.strictObject({
+        name: z.string().trim().min(1).max(80),
+        phone: phoneInput,
+        whatsapp: phoneInput,
+      }),
+    )
+    .min(1)
+    .max(500),
+});
+export type PeopleImport = z.input<typeof PeopleImportSchema>;
+
+/** POST /api/people/circle: move several people into a circle at once. */
+export const PeopleMoveSchema = z.strictObject({
+  ids: z.array(z.uuid()).min(1).max(500),
+  circleId: z.uuid(),
+  /** Also take the new circle's rhythm and mode (the usual choice). */
+  useCircleRhythm: z.boolean(),
+});
+export type PeopleMove = z.infer<typeof PeopleMoveSchema>;

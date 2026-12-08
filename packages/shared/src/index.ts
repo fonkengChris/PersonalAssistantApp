@@ -3,6 +3,7 @@ export * from "./dates";
 export * from "./defaults";
 export * from "./money";
 export * from "./payday";
+export * from "./people";
 export * from "./push";
 export * from "./schemas";
 

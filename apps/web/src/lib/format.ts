@@ -69,3 +69,45 @@ export const METHOD_LABELS: Record<string, string> = {
   standing_order: "Standing order",
   manual: "I pay it myself",
 };
+
+/** "Ghana", from an ISO country code. */
+export function countryName(code: string): string {
+  try {
+    return new Intl.DisplayNames(["en-GB"], { type: "region" }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+/** "14:05" now in a time zone, e.g. for "their time" next to someone abroad. */
+export function timeIn(timeZone: string, now = new Date()): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(now);
+}
+
+/** "Every 2 weeks", "Every 3 months", "Every 10 days". */
+export function describeRhythm(days: number): string {
+  if (days === 1) return "Every day";
+  if (days === 7) return "Every week";
+  if (days % 7 === 0 && days <= 56) return `Every ${days / 7} weeks`;
+  if (days === 30 || days === 31) return "Every month";
+  if (days % 30 === 0) return `Every ${days / 30} months`;
+  if (days === 365) return "Once a year";
+  return `Every ${days} days`;
+}
+
+const MONTHS = Array.from({ length: 12 }, (_, i) =>
+  new Intl.DateTimeFormat("en-GB", { month: "long", timeZone: "UTC" }).format(
+    new Date(Date.UTC(2000, i, 1)),
+  ),
+);
+export const MONTH_NAMES: readonly string[] = MONTHS;
+
+/** "29 February", "3 March 1958". */
+export function describeDayMonth(month: number, day: number, year?: number | null): string {
+  return `${day} ${MONTHS[month - 1] ?? ""}${year ? ` ${year}` : ""}`;
+}

@@ -39,4 +39,6 @@ export const DEFAULTS = {
   billWarningDays: 3,
   acceptableHours: { start: "09:00", end: "21:00" },
   expectedCallMinutes: 15,
+  /** Country assumed for phone numbers typed without a country code. */
+  phoneCountry: "GB",
 } as const;

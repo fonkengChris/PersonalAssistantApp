@@ -68,3 +68,14 @@ export const emailQuery = queryOptions({
   queryKey: ["email"],
   queryFn: async () => unwrap(await api.email.$get()),
 });
+
+export const peopleQuery = queryOptions({
+  queryKey: ["people"],
+  queryFn: async () => unwrap(await api.people.$get()),
+});
+
+export const personQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["people", id],
+    queryFn: async () => unwrap(await api.people[":id"].$get({ param: { id } })),
+  });
