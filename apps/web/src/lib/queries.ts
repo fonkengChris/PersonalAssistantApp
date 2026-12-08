@@ -105,4 +105,11 @@ export const refreshSlots = (queryClient: QueryClient) =>
   Promise.all([
     queryClient.invalidateQueries({ queryKey: ["slots"] }),
     queryClient.invalidateQueries({ queryKey: capacityQuery.queryKey }),
+    queryClient.invalidateQueries({ queryKey: ["people", "plan"] }),
   ]);
+
+/** The week's plan. Under ["people"]: logging a contact or changing people refreshes it. */
+export const planQuery = queryOptions({
+  queryKey: ["people", "plan"],
+  queryFn: async () => unwrap(await api.plan.$get()),
+});

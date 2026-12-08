@@ -5,6 +5,7 @@ import {
   countsAsContact,
   DEFAULTS,
   IdParamSchema,
+  localToday,
   PeopleImportSchema,
   PeopleMoveSchema,
   PersonCreateSchema,
@@ -17,6 +18,7 @@ import { Hono } from "hono";
 import { circles, contacts, people, userSettings } from "../db/schema";
 import { type Scoped, scopedTransaction } from "../db/scoped";
 import type { AppEnv } from "../http";
+import { markDoneForContact } from "../planner/week";
 
 const notFound = { error: "Person not found." } as const;
 const noCircle = { error: "That circle wasn't found. Pick one of yours." } as const;
@@ -218,6 +220,15 @@ export const peopleRoutes = new Hono<AppEnv>()
           eq(people.id, id),
         );
         if (!contact || !updated) throw new Error("Logging a contact returned nothing");
+        // Logged a real exchange: their planned items this week are done.
+        if (countsAsContact(input.outcome)) {
+          await markDoneForContact(
+            tx,
+            id,
+            contact.id,
+            localToday(now, settings?.timeZone ?? DEFAULTS.timeZone),
+          );
+        }
         return { contact, person: updated };
       });
       if (!result) return c.json(notFound, 404);

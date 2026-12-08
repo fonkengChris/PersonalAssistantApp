@@ -2,7 +2,8 @@ import { changePhrase, daysBetween, formatPence } from "@pa/shared";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { MarkPaidButton } from "@/components/mark-paid-button";
-import { EmptyState, Page } from "@/components/page";
+import { Page } from "@/components/page";
+import { TodayPeople } from "@/components/plan";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDay } from "@/lib/format";
 import { paydayQuery, upcomingBillsQuery } from "@/lib/queries";
@@ -14,11 +15,9 @@ function Today() {
   const firstName = session.user.name.split(" ")[0];
   return (
     <Page title={`Hello, ${firstName}`} intro="Here's what today looks like.">
+      <TodayPeople />
       <PaydaySoon />
       <LeavingSoon />
-      <EmptyState>
-        Calls and texts with your people will show up here once you've added them.
-      </EmptyState>
     </Page>
   );
 }

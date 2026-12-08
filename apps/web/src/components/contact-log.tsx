@@ -57,8 +57,11 @@ function loadPending(personId: string): Preset | null {
   return null;
 }
 
-/** Call / Message / WhatsApp buttons, "They called me" and friends, and the logging sheet. */
-export function ContactActions({ person }: { person: Person }) {
+/**
+ * The "Did you get through?" sheet for one person: `start` opens it with what was tapped (and,
+ * with `remember`, keeps it for when you come back from a call); `sheet` renders it.
+ */
+export function useContactLogger(person: Person) {
   const [preset, setPreset] = useState<Preset | null>(null);
 
   useEffect(() => {
@@ -74,6 +77,12 @@ export function ContactActions({ person }: { person: Person }) {
     clearPending();
     setPreset(null);
   };
+  return { start, sheet: <LogSheet person={person} preset={preset} onClose={close} /> };
+}
+
+/** Call / Message / WhatsApp buttons, "They called me" and friends, and the logging sheet. */
+export function ContactActions({ person }: { person: Person }) {
+  const { start, sheet } = useContactLogger(person);
 
   const outgoing = "flex-col h-auto gap-1 py-3";
   return (
@@ -140,7 +149,55 @@ export function ContactActions({ person }: { person: Person }) {
         </Button>
       </div>
 
-      <LogSheet person={person} preset={preset} onClose={close} />
+      {sheet}
+    </>
+  );
+}
+
+/**
+ * One compact button for a planned call or message (WhatsApp when that's their number), plus
+ * the logging sheet. Used on Today and This week.
+ */
+export function QuickContact({ person, mode }: { person: Person; mode: "call" | "text" }) {
+  const { start, sheet } = useContactLogger(person);
+  const phone = person.phoneE164;
+  const wa = person.whatsappE164;
+  const link =
+    mode === "call"
+      ? phone
+        ? { href: `tel:${phone}`, channel: "phone" as const, label: "Call" }
+        : wa
+          ? { href: whatsappLink(wa), channel: "whatsapp" as const, label: "WhatsApp" }
+          : null
+      : wa
+        ? { href: whatsappLink(wa), channel: "whatsapp" as const, label: "Message" }
+        : phone
+          ? { href: `sms:${phone}`, channel: "sms" as const, label: "Message" }
+          : null;
+  const Icon = mode === "call" ? Phone : MessageCircle;
+  const preset = (channel: ContactChannel): Preset => ({ type: mode, channel, direction: "out" });
+  return (
+    <>
+      {link ? (
+        <a
+          href={link.href}
+          target={link.channel === "whatsapp" ? "_blank" : undefined}
+          rel="noreferrer"
+          className={buttonVariants({ size: "sm" })}
+          onClick={() => start(preset(link.channel), true)}
+        >
+          <Icon aria-hidden /> {link.label}
+        </a>
+      ) : (
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => start(preset(mode === "call" ? "phone" : "sms"), false)}
+        >
+          Log it
+        </Button>
+      )}
+      {sheet}
     </>
   );
 }
@@ -172,7 +229,7 @@ function LogSheet({
 
   const undo = useMutation({
     mutationFn: async (id: string) => unwrap(await api.contacts[":id"].$delete({ param: { id } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["people"] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["people"] }), // includes the plan
     onError: (err) => toast.error(err.message),
   });
 

@@ -1,0 +1,667 @@
+/**
+ * The weekly plan (Stage 13): fills each slot occurrence in the coming 7 days with people,
+ * stored in plan_items, and builds the Today and This week views.
+ *
+ * Planning walks the occurrences in time order. Each person's clock is simulated forward as
+ * they're planned (a call restarts it, a message takes its share off), so nobody is
+ * double-booked and short rhythms can come up twice in a week.
+ *
+ * Occurrences that already have items are left alone (your moves and swaps stick); empty ones
+ * are (re)filled each time the plan is opened, so people who become due get picked up.
+ * "Re-plan the rest of the week" clears planned items in upcoming occurrences first.
+ */
+import {
+  addDays,
+  applyContact,
+  type Boosts,
+  boostsFor,
+  type ContactMode,
+  DEFAULTS,
+  daysUntilAnnual,
+  dueRatio,
+  dueStatus,
+  fillSlot,
+  type Interval,
+  type IsoDate,
+  isoWeekday,
+  localToday,
+  minutesOf,
+  needsTextInstead,
+  overlapWithHours,
+  PLANNER,
+  type PlannerPerson,
+  type SlotOccurrence,
+  scoreCandidates,
+  slotWindow,
+} from "@pa/shared";
+import { desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
+import { circles, contacts, people, planItems, timeSlots, userSettings } from "../db/schema";
+import { type Scoped, scopedTransaction } from "../db/scoped";
+
+const PLAN_DAYS = 7;
+/** How far ahead to look when deciding a call-mode person needs a message instead. */
+const LOOKAHEAD_DAYS = 14;
+
+type Item = typeof planItems.$inferSelect;
+type PersonRow = typeof people.$inferSelect;
+type SlotRow = typeof timeSlots.$inferSelect;
+
+export type Occurrence = {
+  key: string;
+  slotId: string;
+  occursOn: IsoDate;
+  slot: SlotOccurrence;
+  window: Interval;
+};
+
+const occKey = (slotId: string, occursOn: string) => `${slotId}|${occursOn}`;
+
+function occurrence(s: SlotRow, occursOn: IsoDate, timeZone: string): Occurrence {
+  const slot: SlotOccurrence = {
+    occursOn,
+    startTime: s.startTime.slice(0, 5),
+    lengthMin: s.lengthMin,
+    allowedModes: s.allowedModes,
+  };
+  return {
+    key: occKey(s.id, occursOn),
+    slotId: s.id,
+    occursOn,
+    slot,
+    window: slotWindow(slot, timeZone),
+  };
+}
+
+/** Everything the planner needs for one user, read through their scoped access (rule 4). */
+async function loadContext(scoped: Scoped, now: Date) {
+  const settings = await scoped.findOne(userSettings);
+  const timeZone = settings?.timeZone ?? DEFAULTS.timeZone;
+  const textResetPercent = settings?.textResetPercent ?? DEFAULTS.textResetPercent;
+  const today = localToday(now, timeZone);
+
+  const [rows, circleRows, slotRows, items, lastContacts] = await Promise.all([
+    scoped.findMany(people, isNull(people.archivedAt)),
+    scoped.findMany(circles),
+    scoped.findMany(timeSlots),
+    // A week back, to catch planned items whose slot has passed.
+    scoped.findMany(planItems, gte(planItems.occursOn, addDays(today, -7))),
+    scoped.db
+      .selectDistinctOn([contacts.personId], {
+        personId: contacts.personId,
+        direction: contacts.direction,
+        outcome: contacts.outcome,
+        type: contacts.type,
+      })
+      .from(contacts)
+      .where(scoped.owned(contacts))
+      .orderBy(contacts.personId, desc(contacts.at), desc(contacts.createdAt)),
+  ]);
+
+  const weight = new Map(circleRows.map((c) => [c.id, c.closenessWeight]));
+  const circleName = new Map(circleRows.map((c) => [c.id, c.name]));
+  // "Missed call from them": their call is the latest thing between you, unanswered.
+  const missed = new Set(
+    lastContacts
+      .filter((c) => c.type === "call" && c.direction === "in" && c.outcome === "no_answer")
+      .map((c) => c.personId),
+  );
+  const planner = new Map<string, PlannerPerson>(
+    rows.map((p) => [
+      p.id,
+      {
+        id: p.id,
+        mode: p.mode,
+        rhythmDays: p.rhythmDays,
+        clockStartedAt: p.clockStartedAt,
+        closenessWeight: weight.get(p.circleId) ?? 1,
+        expectedCallMinutes: p.expectedCallMinutes,
+        timeZone: p.timeZone,
+        acceptableStart: p.acceptableStart,
+        acceptableEnd: p.acceptableEnd,
+        birthMonth: p.birthMonth,
+        birthDay: p.birthDay,
+        anniversaryMonth: p.anniversaryMonth,
+        anniversaryDay: p.anniversaryDay,
+        missedCall: missed.has(p.id),
+      },
+    ]),
+  );
+
+  const slotById = new Map(slotRows.map((s) => [s.id, s]));
+  const occurrences: Occurrence[] = [];
+  for (let d = 0; d < LOOKAHEAD_DAYS; d++) {
+    const date = addDays(today, d);
+    for (const s of slotRows) {
+      if (s.active && s.weekday === isoWeekday(date))
+        occurrences.push(occurrence(s, date, timeZone));
+    }
+  }
+  occurrences.sort((a, b) => a.window.start.getTime() - b.window.start.getTime());
+  const lastPlanDay = addDays(today, PLAN_DAYS - 1);
+  const planOccurrences = occurrences.filter((o) => o.occursOn <= lastPlanDay);
+
+  /** Any occurrence an item points at, including past ones and paused slots. */
+  const occurrenceOf = (item: Pick<Item, "slotId" | "occursOn">): Occurrence | null => {
+    const s = slotById.get(item.slotId);
+    return s ? occurrence(s, item.occursOn, timeZone) : null;
+  };
+
+  return {
+    timeZone,
+    textResetPercent,
+    today,
+    lastPlanDay,
+    rows,
+    byId: new Map(rows.map((p) => [p.id, p])),
+    circleName,
+    planner,
+    occurrences,
+    planOccurrences,
+    items,
+    occurrenceOf,
+  };
+}
+
+type Context = Awaited<ReturnType<typeof loadContext>>;
+
+/** One user's plan is built by one request at a time (Today and This week may load together). */
+async function lockPlan(tx: Scoped) {
+  await tx.db.execute(sql`select pg_advisory_xact_lock(hashtext(${`plan:${tx.userId}`}))`);
+}
+
+/** Whether a slot occurrence suits this person in this mode. */
+function suits(o: Occurrence, p: PlannerPerson, mode: ContactMode): boolean {
+  if (!o.slot.allowedModes.includes(mode)) return false;
+  const overlap = overlapWithHours(o.window, p);
+  if (!overlap) return false;
+  return mode === "text" || minutesOf(overlap) >= p.expectedCallMinutes;
+}
+
+/**
+ * Skip an item and carry the person into the next upcoming occurrence in the week that suits
+ * them, unless it was already carried once or every suitable slot has its backlog full
+ * (PLANNER.carryCap carried people each). Uncarried, they go back in the pool: their clock
+ * still brings them up again.
+ */
+async function skipAndCarry(tx: Scoped, ctx: Context, item: Item, now: Date) {
+  const person = ctx.planner.get(item.personId);
+  const target =
+    item.carriedFromId || !person
+      ? undefined
+      : ctx.planOccurrences.find((o) => {
+          if (o.window.start <= now || o.key === occKey(item.slotId, item.occursOn)) return false;
+          const here = ctx.items.filter((i) => occKey(i.slotId, i.occursOn) === o.key);
+          if (here.some((i) => i.personId === item.personId)) return false;
+          if (
+            here.filter((i) => i.carriedFromId && i.status === "planned").length >= PLANNER.carryCap
+          ) {
+            return false;
+          }
+          return suits(o, person, item.mode);
+        });
+
+  if (!target) {
+    await tx.update(planItems, { status: "skipped" }, eq(planItems.id, item.id));
+    item.status = "skipped";
+    return null;
+  }
+  await tx.update(planItems, { status: "carried" }, eq(planItems.id, item.id));
+  item.status = "carried";
+  const [carried] = await tx.insertOrSkip(planItems, {
+    slotId: target.slotId,
+    occursOn: target.occursOn,
+    personId: item.personId,
+    mode: item.mode,
+    status: "planned",
+    position: 100,
+    carriedFromId: item.id,
+  });
+  if (carried) ctx.items.push(carried);
+  return target;
+}
+
+/** A simulated contact: what the person's clock would be if this item happens. */
+function simulate(
+  ctx: Context,
+  clocks: Map<string, Date>,
+  item: { personId: string; mode: ContactMode },
+  at: Date,
+) {
+  const p = ctx.planner.get(item.personId);
+  if (!p) return;
+  const from = clocks.get(p.id) ?? p.clockStartedAt;
+  clocks.set(
+    p.id,
+    applyContact(from, p.mode, { type: item.mode, outcome: "reached", at }, ctx.textResetPercent),
+  );
+}
+
+/**
+ * Makes sure the coming week is planned: fills empty upcoming occurrences, then carries over
+ * people from slots that passed without being done or skipped.
+ */
+export async function ensureWeekPlan(scoped: Scoped, now: Date, { replan = false } = {}) {
+  await scopedTransaction(scoped, async (tx) => {
+    await lockPlan(tx);
+    let ctx = await loadContext(tx, now);
+
+    if (replan) {
+      const upcoming = ctx.items.filter((i) => {
+        const o = ctx.occurrenceOf(i);
+        return i.status === "planned" && !i.carriedFromId && o && o.window.start > now;
+      });
+      if (upcoming.length > 0) {
+        await tx.delete(
+          planItems,
+          inArray(
+            planItems.id,
+            upcoming.map((i) => i.id),
+          ),
+        );
+        ctx = await loadContext(tx, now);
+      }
+    }
+
+    const clocks = new Map<string, Date>();
+    const byOcc = new Map<string, Item[]>();
+    for (const i of ctx.items) {
+      const list = byOcc.get(occKey(i.slotId, i.occursOn)) ?? [];
+      list.push(i);
+      byOcc.set(occKey(i.slotId, i.occursOn), list);
+    }
+    const upcomingCalls = ctx.occurrences.map((o) => ({
+      window: o.window,
+      allowedModes: o.slot.allowedModes,
+    }));
+
+    for (const o of ctx.planOccurrences) {
+      const existing = byOcc.get(o.key) ?? [];
+      if (existing.length > 0) {
+        for (const i of existing) {
+          if (i.status === "planned" && o.window.start > now)
+            simulate(ctx, clocks, i, o.window.start);
+        }
+        continue;
+      }
+      if (o.window.end <= now) continue;
+
+      const at = o.window.start > now ? o.window.start : now;
+      const virtual = [...ctx.planner.values()].map((p) => ({
+        ...p,
+        clockStartedAt: clocks.get(p.id) ?? p.clockStartedAt,
+      }));
+      const byIdVirtual = new Map(virtual.map((p) => [p.id, p]));
+      const filled = fillSlot(o.slot, o.window, scoreCandidates(virtual, at, o.occursOn), {
+        textInstead: (id) => {
+          const p = byIdVirtual.get(id);
+          return !!p && needsTextInstead(p, upcomingCalls, at);
+        },
+      });
+      if (filled.items.length === 0) continue;
+      const inserted = await tx.insertOrSkip(
+        planItems,
+        filled.items.map((it, position) => ({
+          slotId: o.slotId,
+          occursOn: o.occursOn,
+          personId: it.personId,
+          mode: it.mode,
+          status: "planned" as const,
+          position,
+        })),
+      );
+      ctx.items.push(...inserted);
+      for (const i of inserted) simulate(ctx, clocks, i, o.window.start);
+    }
+
+    // Slots that ended with people still planned: treat as skipped, and carry them over.
+    for (const i of [...ctx.items]) {
+      const o = ctx.occurrenceOf(i);
+      if (i.status === "planned" && o && o.window.end <= now) await skipAndCarry(tx, ctx, i, now);
+    }
+  });
+}
+
+/** Skip one planned item (carrying the person over if there's room). */
+export async function skipItem(scoped: Scoped, now: Date, id: string) {
+  return scopedTransaction(scoped, async (tx) => {
+    await lockPlan(tx);
+    const ctx = await loadContext(tx, now);
+    const item = ctx.items.find((i) => i.id === id);
+    if (item?.status !== "planned") return null;
+    const carriedTo = await skipAndCarry(tx, ctx, item, now);
+    return {
+      carriedTo: carriedTo ? { slotId: carriedTo.slotId, occursOn: carriedTo.occursOn } : null,
+    };
+  });
+}
+
+/** Skip every planned item in one occurrence ("not this evening"). */
+export async function skipOccurrence(scoped: Scoped, now: Date, slotId: string, occursOn: string) {
+  return scopedTransaction(scoped, async (tx) => {
+    await lockPlan(tx);
+    const ctx = await loadContext(tx, now);
+    const items = ctx.items.filter(
+      (i) => i.slotId === slotId && i.occursOn === occursOn && i.status === "planned",
+    );
+    let carried = 0;
+    for (const i of items) if (await skipAndCarry(tx, ctx, i, now)) carried++;
+    return { skipped: items.length, carried };
+  });
+}
+
+/**
+ * Move an item to another occurrence this week, or swap in someone else. Returns an error
+ * message (for a 400/404/409) or the updated item.
+ */
+export async function changeItem(
+  scoped: Scoped,
+  now: Date,
+  id: string,
+  change: { slotId?: string; occursOn?: string; personId?: string },
+): Promise<{ error: string; status: 400 | 404 | 409 } | { item: Item }> {
+  return scopedTransaction(scoped, async (tx) => {
+    await lockPlan(tx);
+    const ctx = await loadContext(tx, now);
+    const item = ctx.items.find((i) => i.id === id);
+    if (!item) return { error: "That plan item wasn't found.", status: 404 as const };
+    if (item.status !== "planned") {
+      return { error: "Only planned items can be changed.", status: 400 as const };
+    }
+    const key = occKey(change.slotId ?? item.slotId, change.occursOn ?? item.occursOn);
+    const target = ctx.planOccurrences.find((o) => o.key === key);
+    if (!target || target.window.end <= now) {
+      return { error: "Pick a slot that's still to come this week.", status: 400 as const };
+    }
+    const personId = change.personId ?? item.personId;
+    const person = ctx.planner.get(personId);
+    if (!person) return { error: "That person wasn't found.", status: 404 as const };
+    if (
+      ctx.items.some(
+        (i) => i.id !== id && i.personId === personId && occKey(i.slotId, i.occursOn) === key,
+      )
+    ) {
+      return { error: "They're already in that slot.", status: 409 as const };
+    }
+    if (personId !== item.personId) {
+      const inPlan = new Set(ctx.planOccurrences.map((o) => o.key));
+      const busy = ctx.items.some(
+        (i) =>
+          i.personId === personId &&
+          (i.status === "planned" || i.status === "done") &&
+          inPlan.has(occKey(i.slotId, i.occursOn)),
+      );
+      if (busy) return { error: "They're already planned this week.", status: 409 as const };
+    }
+    // Their usual mode if the slot allows it, else a message.
+    const mode: ContactMode | null = target.slot.allowedModes.includes(person.mode)
+      ? person.mode
+      : target.slot.allowedModes.includes("text")
+        ? "text"
+        : null;
+    if (!mode)
+      return {
+        error: "That slot is for calls only, and they're down for messages.",
+        status: 400 as const,
+      };
+
+    const [row] = await tx.update(
+      planItems,
+      { slotId: target.slotId, occursOn: target.occursOn, personId, mode },
+      eq(planItems.id, id),
+    );
+    if (!row) return { error: "That plan item wasn't found.", status: 404 as const };
+    return { item: row };
+  });
+}
+
+/**
+ * When a contact is logged, it settles the person's planned items up to today, or, if they're
+ * only planned later in the week, the next one. Later items (someone on a short rhythm) stay.
+ */
+export async function markDoneForContact(
+  scoped: Scoped,
+  personId: string,
+  contactId: string,
+  today: IsoDate,
+) {
+  const open = await scoped.findMany(
+    planItems,
+    eq(planItems.personId, personId),
+    eq(planItems.status, "planned"),
+    gte(planItems.occursOn, addDays(today, -7)),
+  );
+  open.sort((a, b) => a.occursOn.localeCompare(b.occursOn));
+  const upToToday = open.filter((i) => i.occursOn <= today);
+  const settle = upToToday.length > 0 ? upToToday : open.slice(0, 1);
+  if (settle.length === 0) return;
+  await scoped.update(
+    planItems,
+    { status: "done", contactId },
+    inArray(
+      planItems.id,
+      settle.map((i) => i.id),
+    ),
+  );
+}
+
+/** Undoing a contact re-opens the plan items it marked done. */
+export async function reopenForContact(scoped: Scoped, contactId: string) {
+  await scoped.update(
+    planItems,
+    { status: "planned", contactId: null },
+    eq(planItems.contactId, contactId),
+  );
+}
+
+// ---- Views ----
+
+const DAY_NAMES = [
+  "",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+];
+
+/** A warm word on why someone's suggested. */
+function reasonFor(
+  p: PersonRow,
+  b: Boosts,
+  ratio: number,
+  today: IsoDate,
+  textInstead: boolean,
+): string {
+  const name = p.name;
+  const parts: string[] = [];
+  if (b.missedCall) parts.push(`${name} tried to call you`);
+  if (b.occasion) {
+    const birthday =
+      p.birthMonth && p.birthDay ? daysUntilAnnual(p.birthMonth, p.birthDay, today) : 99;
+    const anniversary =
+      p.anniversaryMonth && p.anniversaryDay
+        ? daysUntilAnnual(p.anniversaryMonth, p.anniversaryDay, today)
+        : 99;
+    const [what, days] =
+      birthday <= anniversary ? ["birthday", birthday] : ["anniversary", anniversary];
+    parts.push(
+      days === 0
+        ? `It's their ${what} today`
+        : days === 1
+          ? `Their ${what} is tomorrow`
+          : `Their ${what} is on ${DAY_NAMES[isoWeekday(addDays(today, days))]}`,
+    );
+  }
+  if (parts.length === 0) {
+    const status = dueStatus(ratio);
+    parts.push(
+      status === "drifting"
+        ? "It's been a long while. They'd love to hear from you"
+        : status === "overdue"
+          ? "It's been a while"
+          : status === "due"
+            ? "About time for a catch-up"
+            : "A nice moment to get in touch",
+    );
+  }
+  if (textInstead) parts.push("a message for now, as there's no good time for a call this week");
+  return parts.join("; ");
+}
+
+export async function weekView(scoped: Scoped, now: Date) {
+  const ctx = await loadContext(scoped, now);
+  const inPlan = new Set(ctx.planOccurrences.map((o) => o.key));
+  const items = ctx.items.filter((i) => inPlan.has(occKey(i.slotId, i.occursOn)));
+
+  /** Why they're suggested, judged at the slot's time (someone due by Thursday reads as due). */
+  const describe = (i: Item, o: Occurrence) => {
+    const p = ctx.byId.get(i.personId);
+    const pp = ctx.planner.get(i.personId);
+    if (!p || !pp) return null;
+    const at = o.window.start > now ? o.window.start : now;
+    const ratio = dueRatio(p.clockStartedAt, p.rhythmDays, at);
+    const textInstead = p.mode === "call" && i.mode === "text";
+    return {
+      id: i.id,
+      status: i.status,
+      mode: i.mode,
+      carried: i.carriedFromId !== null,
+      minutes: i.mode === "call" ? p.expectedCallMinutes : PLANNER.textMinutes,
+      reason: reasonFor(p, boostsFor(pp, ctx.today), ratio, ctx.today, textInstead),
+      person: {
+        id: p.id,
+        name: p.name,
+        circleName: ctx.circleName.get(p.circleId) ?? "",
+        phoneE164: p.phoneE164,
+        whatsappE164: p.whatsappE164,
+        timeZone: p.timeZone,
+      },
+    };
+  };
+
+  const occurrences = ctx.planOccurrences.map((o) => {
+    const here = items
+      .filter((i) => occKey(i.slotId, i.occursOn) === o.key)
+      .sort((a, b) => a.position - b.position)
+      .map((i) => describe(i, o))
+      .filter((x) => x !== null);
+    const state = o.window.end <= now ? "past" : o.window.start <= now ? "now" : "upcoming";
+    return {
+      key: o.key,
+      slotId: o.slotId,
+      occursOn: o.occursOn,
+      startTime: o.slot.startTime,
+      lengthMin: o.slot.lengthMin,
+      allowedModes: o.slot.allowedModes,
+      start: o.window.start,
+      end: o.window.end,
+      state,
+      plannedMinutes: here
+        .filter((i) => i.status === "planned" || i.status === "done")
+        .reduce((s, i) => s + i.minutes, 0),
+      items: here,
+    };
+  });
+
+  const focus =
+    occurrences.find((o) => o.state === "now") ?? occurrences.find((o) => o.state === "upcoming");
+
+  // Bonus: people not planned this week who'd fit the focus slot's spare minutes.
+  let bonus: {
+    person: {
+      id: string;
+      name: string;
+      circleName: string;
+      timeZone: string;
+      phoneE164: string | null;
+      whatsappE164: string | null;
+    };
+    mode: ContactMode;
+    reason: string;
+  }[] = [];
+  const focusOcc = focus && ctx.planOccurrences.find((o) => o.key === focus.key);
+  if (focus && focusOcc) {
+    const planned = new Set(
+      items.filter((i) => i.status === "planned" || i.status === "done").map((i) => i.personId),
+    );
+    const at = focusOcc.window.start > now ? focusOcc.window.start : now;
+    const pool = [...ctx.planner.values()].filter((p) => !planned.has(p.id));
+    const spare = Math.max(0, focus.lengthMin - focus.plannedMinutes);
+    const filled = fillSlot(
+      { ...focusOcc.slot, lengthMin: spare },
+      focusOcc.window,
+      scoreCandidates(pool, at, focusOcc.occursOn, { includeBonus: true }),
+    );
+    bonus = [...filled.items, ...filled.bonus].slice(0, 3).flatMap((it) => {
+      const p = ctx.byId.get(it.personId);
+      const pp = ctx.planner.get(it.personId);
+      if (!p || !pp) return [];
+      return [
+        {
+          person: {
+            id: p.id,
+            name: p.name,
+            circleName: ctx.circleName.get(p.circleId) ?? "",
+            timeZone: p.timeZone,
+            phoneE164: p.phoneE164,
+            whatsappE164: p.whatsappE164,
+          },
+          mode: it.mode,
+          reason: reasonFor(
+            p,
+            boostsFor(pp, ctx.today),
+            dueRatio(p.clockStartedAt, p.rhythmDays, now),
+            ctx.today,
+            false,
+          ),
+        },
+      ];
+    });
+  }
+
+  return {
+    today: ctx.today,
+    timeZone: ctx.timeZone,
+    hasSlots: ctx.occurrences.length > 0,
+    hasPeople: ctx.rows.length > 0,
+    focusKey: focus?.key ?? null,
+    occurrences,
+    bonus,
+  };
+}
+
+/** People who could take an item's place, best first. */
+export async function swapOptions(scoped: Scoped, now: Date, id: string) {
+  const ctx = await loadContext(scoped, now);
+  const item = ctx.items.find((i) => i.id === id);
+  if (!item) return null;
+  const o = ctx.occurrenceOf(item);
+  if (!o) return null;
+  const inPlan = new Set(ctx.planOccurrences.map((x) => x.key));
+  const busy = new Set(
+    ctx.items
+      .filter(
+        (i) =>
+          inPlan.has(occKey(i.slotId, i.occursOn)) &&
+          (i.status === "planned" || i.status === "done"),
+      )
+      .map((i) => i.personId),
+  );
+  const at = o.window.start > now ? o.window.start : now;
+  return [...ctx.planner.values()]
+    .filter((p) => !busy.has(p.id) && overlapWithHours(o.window, p))
+    .map((p) => ({ p, ratio: dueRatio(p.clockStartedAt, p.rhythmDays, at) }))
+    .sort((a, b) => b.ratio * b.p.closenessWeight - a.ratio * a.p.closenessWeight)
+    .slice(0, 12)
+    .map(({ p, ratio }) => {
+      const row = ctx.byId.get(p.id) as PersonRow;
+      return {
+        id: p.id,
+        name: row.name,
+        circleName: ctx.circleName.get(row.circleId) ?? "",
+        status: dueStatus(ratio),
+      };
+    });
+}

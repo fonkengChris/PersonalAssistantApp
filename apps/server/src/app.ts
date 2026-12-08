@@ -16,6 +16,7 @@ import { contactRoutes } from "./routes/contacts";
 import { type EmailDeps, emailRoutes, publicEmailRoutes } from "./routes/email";
 import { paydayRoutes } from "./routes/payday";
 import { peopleRoutes } from "./routes/people";
+import { planRoutes } from "./routes/plan";
 import { pushRoutes } from "./routes/push";
 import { settingsRoutes } from "./routes/settings";
 import { capacityRoutes, slotRoutes } from "./routes/slots";
@@ -61,6 +62,7 @@ export function createApp({
     .route("/contacts", contactRoutes)
     .route("/slots", slotRoutes)
     .route("/capacity", capacityRoutes)
+    .route("/plan", planRoutes)
     .route("/accounts", accountRoutes)
     .route("/bills", billRoutes)
     .route("/push", pushRoutes)

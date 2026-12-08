@@ -60,6 +60,19 @@ export function toLocal(at: Date, timeZone: string): { date: IsoDate; time: stri
  * Sunday is 02:30 BST.
  */
 export function fromLocal(date: IsoDate, time: string, timeZone: string): Date {
+  // The planner asks the same questions many times over; Intl formatting isn't cheap.
+  const key = `${date}|${time}|${timeZone}`;
+  const hit = fromLocalCache.get(key);
+  if (hit !== undefined) return new Date(hit);
+  const at = computeFromLocal(date, time, timeZone);
+  if (fromLocalCache.size >= 20_000) fromLocalCache.clear();
+  fromLocalCache.set(key, at.getTime());
+  return at;
+}
+
+const fromLocalCache = new Map<string, number>();
+
+function computeFromLocal(date: IsoDate, time: string, timeZone: string): Date {
   const { year, month, day } = parseIsoDate(date);
   const [hh = 0, mm = 0] = time.split(":").map(Number);
   const local = Date.UTC(year, month - 1, day, hh, mm);

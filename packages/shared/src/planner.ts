@@ -29,6 +29,8 @@ export const PLANNER = {
   },
   /** Minutes a text takes out of a slot. */
   textMinutes: 3,
+  /** Skipped people carried into a later slot: at most this many extra per slot. */
+  carryCap: 3,
 } as const;
 
 // ---- Due ratio ----

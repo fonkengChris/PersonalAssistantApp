@@ -187,6 +187,8 @@ export const planItems = pgTable(
     position: smallint("position").notNull().default(0),
     /** Set when this item was carried over from a skipped one. */
     carriedFromId: uuid("carried_from_id"),
+    /** The logged contact that marked this item done; undoing the contact re-opens it. */
+    contactId: uuid("contact_id").references(() => contacts.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

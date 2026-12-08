@@ -322,3 +322,19 @@ export const SlotUpdateSchema = z
   .partial()
   .refine((v) => Object.keys(v).length > 0, "Nothing to update");
 export type SlotUpdate = z.input<typeof SlotUpdateSchema>;
+
+// ---- Weekly plan (Stage 13) ----
+
+/** PATCH /api/plan/items/:id: move to another slot this week, and/or swap in someone else. */
+export const PlanItemChangeSchema = z
+  .strictObject({ slotId: z.uuid(), occursOn: isoDateString, personId: z.uuid() })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, "Nothing to change")
+  .refine(
+    (v) => (v.slotId === undefined) === (v.occursOn === undefined),
+    "Move needs both slot and date",
+  );
+export type PlanItemChange = z.infer<typeof PlanItemChangeSchema>;
+
+/** POST /api/plan/skip-slot: skip everyone in one slot occurrence. */
+export const PlanSkipSlotSchema = z.strictObject({ slotId: z.uuid(), occursOn: isoDateString });

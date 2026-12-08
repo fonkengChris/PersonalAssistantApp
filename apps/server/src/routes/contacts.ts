@@ -5,6 +5,7 @@ import { Hono } from "hono";
 import { contacts, people } from "../db/schema";
 import { scopedTransaction } from "../db/scoped";
 import type { AppEnv } from "../http";
+import { reopenForContact } from "../planner/week";
 
 export const contactRoutes = new Hono<AppEnv>()
   /**
@@ -16,6 +17,8 @@ export const contactRoutes = new Hono<AppEnv>()
     const restored = await scopedTransaction(c.var.scoped, async (tx) => {
       const contact = await tx.findOne(contacts, eq(contacts.id, id));
       if (!contact) return undefined;
+      // Plan items it marked done are planned again.
+      await reopenForContact(tx, id);
       await tx.delete(contacts, eq(contacts.id, id));
       const later = await tx.findOne(
         contacts,
