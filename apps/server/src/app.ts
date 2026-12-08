@@ -1,24 +1,27 @@
-import { zValidator } from "@hono/zod-validator";
-import { APP_NAME, CircleUpdateSchema, type HelloResponse, IdParamSchema } from "@pa/shared";
+import { APP_NAME, type HelloResponse } from "@pa/shared";
 import * as Sentry from "@sentry/bun";
-import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { logger } from "hono/logger";
 import type { Auth } from "./auth";
 import type { Db } from "./db/client";
-import { circles, userSettings } from "./db/schema";
-import { forUser, type Scoped } from "./db/scoped";
+import { userSettings } from "./db/schema";
+import { forUser } from "./db/scoped";
+import type { AppEnv } from "./http";
+import { accountRoutes } from "./routes/accounts";
+import { billRoutes } from "./routes/bills";
+import { circleRoutes } from "./routes/circles";
 
-type AppEnv = {
-  Variables: {
-    user: { id: string; name: string; email: string };
-    /** Data access for the signed-in user only (rule 4). */
-    scoped: Scoped;
-  };
-};
-
-export function createApp({ db, auth }: { db: Db; auth: Auth }) {
+export function createApp({
+  db,
+  auth,
+  clock = () => new Date(),
+}: {
+  db: Db;
+  auth: Auth;
+  /** Source of "now"; tests pass a fixed one. */
+  clock?: () => Date;
+}) {
   /** Rejects requests without a valid session; otherwise exposes the user and scoped DB access. */
   const requireUser = createMiddleware<AppEnv>(async (c, next) => {
     const session = await auth.api.getSession({ headers: c.req.raw.headers });
@@ -26,27 +29,9 @@ export function createApp({ db, auth }: { db: Db; auth: Auth }) {
     const { id, name, email } = session.user;
     c.set("user", { id, name, email });
     c.set("scoped", forUser(db, id));
+    c.set("now", clock());
     await next();
   });
-
-  const circleRoutes = new Hono<AppEnv>()
-    .get("/", async (c) => {
-      const rows = await c.var.scoped.findMany(circles);
-      rows.sort((a, b) => a.sortOrder - b.sortOrder);
-      return c.json(rows);
-    })
-    .patch(
-      "/:id",
-      zValidator("param", IdParamSchema),
-      zValidator("json", CircleUpdateSchema),
-      async (c) => {
-        const { id } = c.req.valid("param");
-        const [row] = await c.var.scoped.update(circles, c.req.valid("json"), eq(circles.id, id));
-        // Someone else's circle is indistinguishable from a missing one.
-        if (!row) return c.json({ error: "Circle not found." }, 404);
-        return c.json(row);
-      },
-    );
 
   // Everything mounted here requires a signed-in user.
   const protectedApi = new Hono<AppEnv>()
@@ -55,7 +40,9 @@ export function createApp({ db, auth }: { db: Db; auth: Auth }) {
       const settings = await c.var.scoped.findOne(userSettings);
       return c.json({ user: c.var.user, settings: settings ?? null });
     })
-    .route("/circles", circleRoutes);
+    .route("/circles", circleRoutes)
+    .route("/accounts", accountRoutes)
+    .route("/bills", billRoutes);
 
   // Public routes are registered first, so the auth middleware above never runs for them.
   const api = new Hono()

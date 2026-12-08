@@ -14,11 +14,26 @@ export class ApiError extends Error {
   }
 }
 
+type Res = { ok: boolean; status: number; json(): Promise<unknown> };
+/** The body type of a response union, leaving out members known to be errors (4xx/5xx). */
+type OkBody<R extends Res> = R extends unknown
+  ? R["ok"] extends false
+    ? never
+    : Awaited<ReturnType<R["json"]>>
+  : never;
+
 /** Turns a non-OK response into an ApiError; otherwise returns the typed JSON body. */
-export async function unwrap<T>(res: { ok: boolean; status: number; json(): Promise<T> }) {
+export async function unwrap<R extends Res>(res: R): Promise<OkBody<R>> {
   if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as { error?: string } | null;
-    throw new ApiError(res.status, body?.error ?? `Request failed (${res.status})`);
+    const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
+    // Our errors carry a sentence; zValidator's 400s carry a Zod error object instead.
+    const message =
+      typeof body?.error === "string"
+        ? body.error
+        : res.status === 400
+          ? "Some details need another look."
+          : `Request failed (${res.status})`;
+    throw new ApiError(res.status, message);
   }
-  return res.json();
+  return (await res.json()) as OkBody<R>;
 }

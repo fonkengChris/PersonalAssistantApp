@@ -111,3 +111,21 @@ export const paydayCover = pgTable(
   },
   (t) => [unique().on(t.accountId, t.periodStart)],
 );
+
+/** Amount history: one row when a bill is created and one each time its amount changes. */
+export const billAmountChanges = pgTable(
+  "bill_amount_changes",
+  {
+    id: id(),
+    userId: userId(),
+    billId: uuid("bill_id")
+      .notNull()
+      .references(() => bills.id, { onDelete: "cascade" }),
+    amountPence: integer("amount_pence").notNull(),
+    changedAt: utc("changed_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("bill_amount_changes_bill_idx").on(t.billId, t.changedAt),
+    check("bill_amount_changes_nonneg", sql`${t.amountPence} >= 0`),
+  ],
+);

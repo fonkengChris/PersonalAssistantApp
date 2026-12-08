@@ -1,6 +1,6 @@
 import { and, eq, type SQL } from "drizzle-orm";
 import type { PgColumn, PgTable, PgUpdateSetSource } from "drizzle-orm/pg-core";
-import type { Db } from "./client";
+import type { Executor } from "./client";
 
 /** Any table with a `userId` column, i.e. every user-data table. */
 export type UserTable = PgTable & { userId: PgColumn };
@@ -15,8 +15,11 @@ type Patch<T extends UserTable> = Partial<Omit<T["$inferInsert"], "userId" | "id
  *
  * For queries these methods can't express (joins, aggregates), build the WHERE with
  * `owned(table, ...)` so the user filter is never forgotten.
+ *
+ * To group several writes, use `scopedTransaction`, which hands back a helper bound to a
+ * transaction for the same user.
  */
-export function forUser(db: Db, userId: string) {
+export function forUser(db: Executor, userId: string) {
   if (!userId) throw new Error("forUser requires a userId");
 
   const owned = <T extends UserTable>(table: T, ...where: (SQL | undefined)[]) =>
@@ -25,6 +28,8 @@ export function forUser(db: Db, userId: string) {
   return {
     userId,
     owned,
+    /** The underlying executor, for queries built with `owned(...)`. */
+    db,
 
     findMany<T extends UserTable>(table: T, ...where: (SQL | undefined)[]) {
       return db
@@ -73,3 +78,8 @@ export function forUser(db: Db, userId: string) {
 }
 
 export type Scoped = ReturnType<typeof forUser>;
+
+/** Runs `fn` in a transaction, with data access scoped to the same user. */
+export function scopedTransaction<R>(scoped: Scoped, fn: (tx: Scoped) => Promise<R>): Promise<R> {
+  return scoped.db.transaction((tx) => fn(forUser(tx, scoped.userId)));
+}

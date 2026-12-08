@@ -16,6 +16,7 @@
     "db:migrate": "bun --env-file=../../.env src/db/migrate.ts",
     "db:seed": "bun --env-file=../../.env src/db/seed.ts",
     "db:studio": "bun --env-file=../../.env run drizzle-kit studio",
+    "db:holidays": "bun --env-file=../../.env src/bank-holidays.ts",
     "auth:tables": "bun --env-file=../../.env src/scripts/auth-tables.ts"
   },
   "dependencies": {

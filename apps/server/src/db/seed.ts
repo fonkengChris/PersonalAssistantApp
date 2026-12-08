@@ -1,8 +1,11 @@
-import { type ContactMode, DEFAULT_CIRCLES } from "@pa/shared";
+import { type ContactMode, DEFAULT_CIRCLES, DEFAULTS, localToday } from "@pa/shared";
 import { eq } from "drizzle-orm";
+import { ensureBankHolidays, loadHolidaySet } from "../bank-holidays";
+import { syncBillEvents } from "../bills/sync";
 import { createDb } from "./client";
 import {
   bankAccounts,
+  billAmountChanges,
   bills,
   circles,
   contacts,
@@ -12,6 +15,7 @@ import {
   user,
   userSettings,
 } from "./schema";
+import { forUser } from "./scoped";
 
 /** Fake data for local development. Re-running replaces the seed user and everything they own. */
 export const SEED_USER = { id: "seed-user", name: "Dev User", email: "dev@example.com" };
@@ -53,6 +57,8 @@ const SEED_PEOPLE: SeedPerson[] = [
 export async function seed(connectionString: string, now = new Date()) {
   const { db, pool } = createDb(connectionString);
   try {
+    await ensureBankHolidays(db); // network; warns and carries on when offline
+    const holidays = await loadHolidaySet(db);
     await db.transaction(async (tx) => {
       await tx.delete(user).where(eq(user.id, SEED_USER.id)); // cascades to all their rows
       await tx.insert(user).values({ ...SEED_USER, emailVerified: true });
@@ -155,94 +161,106 @@ export async function seed(connectionString: string, now = new Date()) {
         .returning();
       if (!current || !joint || !savings) throw new Error("Seed accounts missing");
 
-      await tx.insert(bills).values([
-        {
-          userId: SEED_USER.id,
-          accountId: joint.id,
-          name: "Rent",
-          amountPence: 95000,
-          frequency: "monthly",
-          collectionDay: 1,
-          startsOn: "2026-01-01",
-          method: "standing_order",
-        },
-        {
-          userId: SEED_USER.id,
-          accountId: joint.id,
-          name: "Council tax",
-          amountPence: 16800,
-          frequency: "monthly",
-          collectionDay: 15,
-          startsOn: "2026-04-15",
-        },
-        {
-          userId: SEED_USER.id,
-          accountId: savings.id,
-          name: "Energy",
-          amountPence: 12000,
-          frequency: "monthly",
-          collectionDay: 3,
-          startsOn: "2026-01-03",
-        },
-        {
-          userId: SEED_USER.id,
-          accountId: current.id,
-          name: "Phone contract",
-          amountPence: 4500,
-          frequency: "monthly",
-          collectionDay: 14,
-          startsOn: "2026-02-14",
-        },
-        {
-          userId: SEED_USER.id,
-          accountId: current.id,
-          name: "Streaming",
-          amountPence: 1099,
-          frequency: "monthly",
-          collectionDay: 31,
-          startsOn: "2026-01-31",
-        },
-        {
-          userId: SEED_USER.id,
-          accountId: savings.id,
-          name: "Water",
-          amountPence: 9450,
-          frequency: "quarterly",
-          collectionDay: 20,
-          startsOn: "2026-01-20",
-        },
-        {
-          userId: SEED_USER.id,
-          accountId: current.id,
-          name: "Car insurance",
-          amountPence: 54300,
-          frequency: "annual",
-          collectionDay: 9,
-          startsOn: "2026-03-09",
-          renewalOn: "2027-03-09",
-        },
-        {
-          userId: SEED_USER.id,
-          accountId: current.id,
-          name: "Gym",
-          amountPence: 2999,
-          frequency: "monthly",
-          collectionDay: 28,
-          startsOn: "2026-12-28",
-          trialEndsOn: "2026-12-27",
-        },
-        {
-          userId: SEED_USER.id,
-          accountId: current.id,
-          name: "Boiler cover",
-          amountPence: 3600,
-          frequency: "custom",
-          intervalMonths: 6,
-          collectionDay: 5,
-          startsOn: "2026-06-05",
-          method: "manual",
-        },
-      ]);
+      const billRows = await tx
+        .insert(bills)
+        .values([
+          {
+            userId: SEED_USER.id,
+            accountId: joint.id,
+            name: "Rent",
+            amountPence: 95000,
+            frequency: "monthly",
+            collectionDay: 1,
+            startsOn: "2026-01-01",
+            method: "standing_order",
+          },
+          {
+            userId: SEED_USER.id,
+            accountId: joint.id,
+            name: "Council tax",
+            amountPence: 16800,
+            frequency: "monthly",
+            collectionDay: 15,
+            startsOn: "2026-04-15",
+          },
+          {
+            userId: SEED_USER.id,
+            accountId: savings.id,
+            name: "Energy",
+            amountPence: 12000,
+            frequency: "monthly",
+            collectionDay: 3,
+            startsOn: "2026-01-03",
+          },
+          {
+            userId: SEED_USER.id,
+            accountId: current.id,
+            name: "Phone contract",
+            amountPence: 4500,
+            frequency: "monthly",
+            collectionDay: 14,
+            startsOn: "2026-02-14",
+          },
+          {
+            userId: SEED_USER.id,
+            accountId: current.id,
+            name: "Streaming",
+            amountPence: 1099,
+            frequency: "monthly",
+            collectionDay: 31,
+            startsOn: "2026-01-31",
+          },
+          {
+            userId: SEED_USER.id,
+            accountId: savings.id,
+            name: "Water",
+            amountPence: 9450,
+            frequency: "quarterly",
+            collectionDay: 20,
+            startsOn: "2026-01-20",
+          },
+          {
+            userId: SEED_USER.id,
+            accountId: current.id,
+            name: "Car insurance",
+            amountPence: 54300,
+            frequency: "annual",
+            collectionDay: 9,
+            startsOn: "2026-03-09",
+            renewalOn: "2027-03-09",
+          },
+          {
+            userId: SEED_USER.id,
+            accountId: current.id,
+            name: "Gym",
+            amountPence: 2999,
+            frequency: "monthly",
+            collectionDay: 28,
+            startsOn: "2026-12-28",
+            trialEndsOn: "2026-12-27",
+          },
+          {
+            userId: SEED_USER.id,
+            accountId: current.id,
+            name: "Boiler cover",
+            amountPence: 3600,
+            frequency: "custom",
+            intervalMonths: 6,
+            collectionDay: 5,
+            startsOn: "2026-06-05",
+            method: "manual",
+          },
+        ])
+        .returning();
+
+      // Amount history starts with each bill's current amount; events cover the next 12 months.
+      const scoped = forUser(tx, SEED_USER.id);
+      const today = localToday(now, DEFAULTS.timeZone);
+      await scoped.insert(
+        billAmountChanges,
+        billRows.map((b) => ({ billId: b.id, amountPence: b.amountPence })),
+      );
+      for (const bill of billRows) await syncBillEvents(scoped, bill, holidays, today);
     });
   } finally {
     await pool.end();

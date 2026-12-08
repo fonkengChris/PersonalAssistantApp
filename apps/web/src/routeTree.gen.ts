@@ -16,6 +16,8 @@ import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppWeekRouteImport } from './routes/_app/week'
 import { Route as AppBillsIndexRouteImport } from './routes/_app/bills/index'
 import { Route as AppBillsBillIdRouteImport } from './routes/_app/bills/$billId'
+import { Route as AppBillsAccountsRouteImport } from './routes/_app/bills/accounts'
+import { Route as AppBillsNewRouteImport } from './routes/_app/bills/new'
 import { Route as AppPeopleIndexRouteImport } from './routes/_app/people/index'
 import { Route as AppPeoplePersonIdRouteImport } from './routes/_app/people/$personId'
 
@@ -53,6 +55,16 @@ const AppBillsBillIdRoute = AppBillsBillIdRouteImport.update({
   path: '/bills/$billId',
   getParentRoute: () => AppRoute,
 } as any)
+const AppBillsAccountsRoute = AppBillsAccountsRouteImport.update({
+  id: '/bills/accounts',
+  path: '/bills/accounts',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppBillsNewRoute = AppBillsNewRouteImport.update({
+  id: '/bills/new',
+  path: '/bills/new',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppPeopleIndexRoute = AppPeopleIndexRouteImport.update({
   id: '/people/',
   path: '/people/',
@@ -70,6 +82,8 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AppSettingsRoute
   '/week': typeof AppWeekRoute
   '/bills/$billId': typeof AppBillsBillIdRoute
+  '/bills/accounts': typeof AppBillsAccountsRoute
+  '/bills/new': typeof AppBillsNewRoute
   '/people/$personId': typeof AppPeoplePersonIdRoute
   '/bills/': typeof AppBillsIndexRoute
   '/people/': typeof AppPeopleIndexRoute
@@ -80,6 +94,8 @@ export interface FileRoutesByTo {
   '/week': typeof AppWeekRoute
   '/': typeof AppIndexRoute
   '/bills/$billId': typeof AppBillsBillIdRoute
+  '/bills/accounts': typeof AppBillsAccountsRoute
+  '/bills/new': typeof AppBillsNewRoute
   '/people/$personId': typeof AppPeoplePersonIdRoute
   '/bills': typeof AppBillsIndexRoute
   '/people': typeof AppPeopleIndexRoute
@@ -92,6 +108,8 @@ export interface FileRoutesById {
   '/_app/week': typeof AppWeekRoute
   '/_app/': typeof AppIndexRoute
   '/_app/bills/$billId': typeof AppBillsBillIdRoute
+  '/_app/bills/accounts': typeof AppBillsAccountsRoute
+  '/_app/bills/new': typeof AppBillsNewRoute
   '/_app/people/$personId': typeof AppPeoplePersonIdRoute
   '/_app/bills/': typeof AppBillsIndexRoute
   '/_app/people/': typeof AppPeopleIndexRoute
@@ -104,6 +122,8 @@ export interface FileRouteTypes {
     | '/settings'
     | '/week'
     | '/bills/$billId'
+    | '/bills/accounts'
+    | '/bills/new'
     | '/people/$personId'
     | '/bills/'
     | '/people/'
@@ -114,6 +134,8 @@ export interface FileRouteTypes {
     | '/week'
     | '/'
     | '/bills/$billId'
+    | '/bills/accounts'
+    | '/bills/new'
     | '/people/$personId'
     | '/bills'
     | '/people'
@@ -125,6 +147,8 @@ export interface FileRouteTypes {
     | '/_app/week'
     | '/_app/'
     | '/_app/bills/$billId'
+    | '/_app/bills/accounts'
+    | '/_app/bills/new'
     | '/_app/people/$personId'
     | '/_app/bills/'
     | '/_app/people/'
@@ -186,6 +210,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppBillsBillIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/bills/accounts': {
+      id: '/_app/bills/accounts'
+      path: '/bills/accounts'
+      fullPath: '/bills/accounts'
+      preLoaderRoute: typeof AppBillsAccountsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/bills/new': {
+      id: '/_app/bills/new'
+      path: '/bills/new'
+      fullPath: '/bills/new'
+      preLoaderRoute: typeof AppBillsNewRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/people/': {
       id: '/_app/people/'
       path: '/people'
@@ -208,6 +246,8 @@ interface AppRouteChildren {
   AppWeekRoute: typeof AppWeekRoute
   AppIndexRoute: typeof AppIndexRoute
   AppBillsBillIdRoute: typeof AppBillsBillIdRoute
+  AppBillsAccountsRoute: typeof AppBillsAccountsRoute
+  AppBillsNewRoute: typeof AppBillsNewRoute
   AppPeoplePersonIdRoute: typeof AppPeoplePersonIdRoute
   AppBillsIndexRoute: typeof AppBillsIndexRoute
   AppPeopleIndexRoute: typeof AppPeopleIndexRoute
@@ -218,6 +258,8 @@ const AppRouteChildren: AppRouteChildren = {
   AppWeekRoute: AppWeekRoute,
   AppIndexRoute: AppIndexRoute,
   AppBillsBillIdRoute: AppBillsBillIdRoute,
+  AppBillsAccountsRoute: AppBillsAccountsRoute,
+  AppBillsNewRoute: AppBillsNewRoute,
   AppPeoplePersonIdRoute: AppPeoplePersonIdRoute,
   AppBillsIndexRoute: AppBillsIndexRoute,
   AppPeopleIndexRoute: AppPeopleIndexRoute,

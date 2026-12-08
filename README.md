@@ -43,7 +43,17 @@ Better Auth handles accounts (email + password, and passkeys) at `/api/auth`. Ev
 
 React + Vite, with TanStack Router (file-based routes in `apps/web/src/routes`, route tree generated into `routeTree.gen.ts`), TanStack Query over Hono's typed client (`apps/web/src/lib`), and Tailwind + shadcn/ui (`bunx --bun shadcn@latest add <component>` from `apps/web`). Signed-in screens live under `routes/_app/`, whose layout redirects to `/sign-in` without a session.
 
-## Deploying (Render)
+## On your phone (development)
+
+Plug in your Android phone with USB debugging on, then:
+
+```sh
+adb reverse tcp:5173 tcp:5173   # phone's localhost:5173 -> this computer
+```
+
+Open `http://localhost:5173` in Chrome on the phone. Because it's `localhost`, the phone treats it as secure: sign-in, passkeys, installing the app and push all work. `adb pair` lets this work over Wi-Fi.
+
+## Deploying (Render), from Stage 18
 
 One Docker web service serves the web app and `/api`, with Render Postgres 19 (`render.yaml`). Pushes to `main` run GitHub Actions; Render deploys only when they pass, running migrations first (`preDeployCommand`).
 
@@ -69,6 +79,7 @@ The app connects over the local Unix socket as your own OS user, so no password 
 createdb pa_dev
 createdb pa_test
 bun run db:migrate   # apply migrations to pa_dev
+bun run db:holidays  # cache UK bank holidays from GOV.UK (also done on first server start)
 bun run db:seed      # fake user (dev@example.com), 24 people, 9 bills; safe to re-run
 ```
 
@@ -82,5 +93,6 @@ If your role can't create databases, run `sudo -u postgres createuser --createdb
 | `bun run db:migrate`  | Apply pending migrations                                             |
 | `bun run db:seed`     | Replace the seed user's data with fresh fake data                    |
 | `bun run db:studio`   | Browse the data in Drizzle Studio                                    |
+| `bun run db:holidays` | Refresh the cached UK bank holidays (GOV.UK feed)                    |
 
 Migrations live in `apps/server/drizzle/` and are committed. Never edit an applied migration; generate a new one.

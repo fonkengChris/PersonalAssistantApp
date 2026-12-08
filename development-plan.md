@@ -1,17 +1,20 @@
 # Development plan: Personal Assistant App
 
-The work is split into 19 stages. Each stage has one objective, a short list of steps, and a "done when" check you can actually verify. Finish one stage before starting the next. Each stage leaves the app working.
+The work is split into 20 stages. Each stage has one objective, a short list of steps, and a "done when" check you can actually verify. Finish one stage before starting the next. Each stage leaves the app working.
 
 Related files: `CLAUDE.md` (decisions and rules, including spec amendments), `tech-stack.md` (libraries and setup), and the spec ("Personal Assistant App - Spec v0.1").
 
 **Size guide:** S = 1-2 sessions · M = 3-5 sessions · L = 6+ sessions (a session is about 2-3 focused hours).
 
-| Milestone              | Stages | Result                                              |
-| ---------------------- | ------ | --------------------------------------------------- |
-| A. Foundation          | 0-3    | A deployed, signed-in, empty app                    |
-| B. Bills and reminders | 4-8    | Direct-debit warnings and payday plan on your phone |
-| C. People              | 9-14   | The planner works and reminds you at each slot      |
-| D. Polish and launch   | 15-18  | Extras, hardening, one month of real use            |
+| Milestone              | Stages | Result                                                           |
+| ---------------------- | ------ | ---------------------------------------------------------------- |
+| A. Foundation          | 0-3    | A signed-in, empty app running locally, checked by CI            |
+| B. Bills and reminders | 4-8    | Direct-debit warnings and payday plan on your phone (dev server) |
+| C. People              | 9-14   | The planner works and reminds you at each slot                   |
+| D. Polish              | 15-17  | Extras and hardening                                             |
+| E. Launch              | 18-19  | Live on Render, then one month of real use                       |
+
+Everything runs locally until Stage 18 (go live). Your Android phone uses the local dev server over USB: `adb reverse tcp:5173 tcp:5173` makes the phone's `http://localhost:5173` reach your computer, and browsers treat `localhost` as secure, so installing the app, push notifications and passkeys all work without HTTPS. (`adb` also works over Wi-Fi with `adb pair`.)
 
 Bills come before people: they are simpler, the stakes (money) are higher, and they build the push, scheduler and email plumbing that the people planner then reuses.
 
@@ -55,17 +58,17 @@ Bills come before people: they are simpler, the stakes (money) are higher, and t
 
 **Done when:** you can sign up, sign in (password and passkey), sign out, and the scoping test passes.
 
-### Stage 3: App skeleton and first deploy · M
+### Stage 3: App skeleton and CI · M
 
-**Objective:** a navigable app shell, live on the internet over HTTPS.
+**Objective:** a navigable app shell, checked automatically on every push.
 
 - Hono RPC client (`hc`) + TanStack Query wired up; TanStack Router with the 7 screens as empty pages.
 - Tailwind + shadcn/ui; mobile-first layout with bottom navigation.
-- Deploy to Render: a Dockerfile (Bun) for one paid web service that serves the API under `/api` and the built web app; Render Postgres (paid tier); migrations in Render's pre-deploy command. A `render.yaml` blueprint records the setup.
-- GitHub Actions: lint, typecheck, test, build. Render auto-deploys `main` only after checks pass.
-- Sentry on both sides.
+- GitHub Actions: lint, typecheck, test (against Postgres 19), build, and a Docker image build so the deploy files don't rot.
+- Sentry wired on both sides, off until a DSN is set.
+- Deploy files prepared but not used yet: `Dockerfile`, `render.yaml`. Going live is Stage 18.
 
-**Done when:** you open the live URL on your Android phone, sign in, and move between empty screens. A push to `main` deploys automatically.
+**Done when:** on your computer and on your Android phone (via `adb reverse`), you sign in and move between the empty screens, and CI passes on GitHub.
 
 ---
 
@@ -103,7 +106,7 @@ Bills come before people: they are simpler, the stakes (money) are higher, and t
 - Respect quiet hours; log each run in `scheduler_runs`; ping healthchecks.io after each tick.
 - Test: run two scheduler instances at once and confirm no duplicates.
 
-**Done when:** for 3 days, bill warnings (use a test bill if needed) arrive on time with no duplicates, and stopping the server sets off a healthchecks.io alert.
+**Done when:** over a day of the dev server running, bill warnings (use a test bill if needed) arrive on time with no duplicates, and stopping the server sets off a healthchecks.io alert. (Days-long reliability is proven after going live, in Stage 19.)
 
 ### Stage 7: Payday plan and bill extras · M
 
@@ -115,17 +118,17 @@ Bills come before people: they are simpler, the stakes (money) are higher, and t
 - Annual renewal (2-4 weeks ahead) and trial-end reminders; flag changed amounts.
 - Bills appear on the Today screen ("leaving in the next 7 days").
 
-**Done when:** through one full pay cycle, every warning and the payday plan arrive and match reality.
+**Done when:** with your real bills and accounts, the payday plan and the warnings for the coming pay cycle match your bank statements (checked with a fixed clock in tests, and by eye in the app). The full live pay cycle is checked in Stage 19.
 
 ### Stage 8: Weekly email digest · S
 
 **Objective:** a backup channel that works even if push stops.
 
-- Resend + React Email; SPF/DKIM/DMARC on your domain.
+- Resend + React Email. Until go-live, send from Resend's test sender to your own address; your domain and SPF/DKIM/DMARC come in Stage 18.
 - Sunday email: bills leaving this week and the payday plan if payday is near. (People sections are added in Stage 14.)
 - Unsubscribe and preferences link.
 
-**Done when:** the Sunday email arrives in your inbox (not spam) with correct content.
+**Done when:** the Sunday email arrives in your inbox with correct content.
 
 ---
 
@@ -191,11 +194,11 @@ Bills come before people: they are simpler, the stakes (money) are higher, and t
 - `weekly-plan` job on Sunday evening: build the week's plan and send the summary ("6 calls, 9 texts").
 - Add the people plan and upcoming birthdays to the Sunday email.
 
-**Done when:** for 3 days, slot notifications arrive on time with no duplicates, and the Sunday email includes the week's people plan.
+**Done when:** over a day of the dev server running, slot notifications arrive on time with no duplicates, and the Sunday email includes the week's people plan.
 
 ---
 
-## Milestone D: Polish and launch
+## Milestone D: Polish
 
 ### Stage 15: Context, follow-ups and slips · M
 
@@ -216,6 +219,7 @@ Bills come before people: they are simpler, the stakes (money) are higher, and t
 - `POST /hooks/call-ended` with a per-user token (hash stored); Zod validation; rate limit.
 - Match numbers (E.164) to people; record duration, direction, source = tasker; avoid double-logging with manual entries.
 - Settings: show, copy and rotate the token; a short setup guide for Tasker/MacroDroid.
+- In development, Tasker reaches the dev server through `adb reverse tcp:3000 tcp:3000` (posting to `http://localhost:3000`).
 
 **Done when:** a real call to someone in the app shows up in their history within a minute, with no manual tap.
 
@@ -223,19 +227,38 @@ Bills come before people: they are simpler, the stakes (money) are higher, and t
 
 **Objective:** the app is safe to rely on and ready for other users later.
 
-- Check Render Postgres backups; add our own nightly encrypted `pg_dump` to R2/B2 (a Render cron job) as a second copy; do one test restore.
+- Backup script: encrypted `pg_dump` and a documented restore, tested against a local database. (Scheduling it nightly happens in Stage 18.)
 - Security pass: secure headers, CSRF, rate limits, check every route is user-scoped, secrets review.
 - Playwright end-to-end tests for the main flows (sign in, add bill, add person, log call).
 - Accessibility check (keyboard, screen reader labels, contrast) and dark mode.
-- iPhone check: install to home screen and test push on an iPhone if you can borrow one.
 
-**Done when:** the restore works, end-to-end tests run in CI, and a fresh account on another device can be set up without your help.
+**Done when:** a local restore from the backup script works, end-to-end tests run in CI, and a fresh account on another device can be set up without your help.
 
-### Stage 18: One month of real use · L (calendar time)
+---
+
+## Milestone E: Launch
+
+### Stage 18: Go live on Render · M
+
+**Objective:** the app runs on the internet, always on, backed up and watched.
+
+- Decide the domain first: passkeys and push subscriptions are tied to it, so they're created again on the live site.
+- Render Blueprint from `render.yaml` (paid web service + Render Postgres 19, Frankfurt); set `BETTER_AUTH_URL`, `SIGNUP_ALLOWLIST`, Sentry DSNs, VAPID keys, Resend key.
+- Custom domain with HTTPS; Resend sending domain with SPF/DKIM/DMARC.
+- Auto-deploy `main` after CI passes; migrations in the pre-deploy command.
+- Backups: check Render's, and run the Stage 17 backup script nightly to R2/B2 (a Render cron job); test a restore from it.
+- healthchecks.io pointed at the live scheduler.
+- Install the app from the live URL on Android and your computer; add a passkey; subscribe to push. iPhone check if you can borrow one.
+- Copy your real data from the local database, or re-enter it.
+
+**Done when:** you sign in on the live URL on your phone, a test push arrives, a push to `main` deploys by itself, a restore from the nightly backup works, and stopping the service sets off a healthchecks.io alert.
+
+### Stage 19: One month of real use · L (calendar time)
 
 **Objective:** learn from real use what's missing before building more.
 
-- Use it daily for 4 weeks; note frustrations in a simple log.
+- Use the live app daily for 4 weeks; note frustrations in a simple log.
+- Check one full pay cycle: every bill warning and the payday plan arrive and match reality.
 - Each week, review: were reminders on time? Ignored? Too many or too few? Was the 40% text reset right? Do the score weights and boosts feel right?
 - Tune defaults (rhythms, weights, boosts, warning days, notification times).
 - Decide the next step: a few friends as testers, shared households, AI entry, or a native app.
@@ -248,7 +271,7 @@ Bills come before people: they are simpler, the stakes (money) are higher, and t
 
 - Start each stage by re-reading its objective and the related spec section.
 - Write tests for logic before or alongside the code (especially dates, money and scoping).
-- Keep the app deployable at the end of every stage; merge to `main` only when "done when" passes.
+- Keep the app working (CI green, Docker image builds) at the end of every stage; merge to `main` only when "done when" passes.
 - Update `CLAUDE.md` when a decision changes, and tick off stages here.
 
 ## Progress
@@ -256,7 +279,7 @@ Bills come before people: they are simpler, the stakes (money) are higher, and t
 - [x] Stage 0: Project setup
 - [x] Stage 1: Database and schema
 - [x] Stage 2: Authentication and user scoping
-- [ ] Stage 3: App skeleton and first deploy
+- [x] Stage 3: App skeleton and CI
 - [ ] Stage 4: Accounts and bills
 - [ ] Stage 5: Installable app and push
 - [ ] Stage 6: Scheduler
@@ -271,4 +294,5 @@ Bills come before people: they are simpler, the stakes (money) are higher, and t
 - [ ] Stage 15: Context, follow-ups and slips
 - [ ] Stage 16: Automatic call logging
 - [ ] Stage 17: Hardening
-- [ ] Stage 18: One month of real use
+- [ ] Stage 18: Go live on Render
+- [ ] Stage 19: One month of real use

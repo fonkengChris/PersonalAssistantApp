@@ -18,3 +18,19 @@ export const circlesQuery = queryOptions({
   queryKey: ["circles"],
   queryFn: async () => unwrap(await api.circles.$get()),
 });
+
+export const accountsQuery = queryOptions({
+  queryKey: ["accounts"],
+  queryFn: async () => unwrap(await api.accounts.$get()),
+});
+
+export const billsQuery = queryOptions({
+  queryKey: ["bills"],
+  queryFn: async () => unwrap(await api.bills.$get()),
+});
+
+export const billQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["bills", id],
+    queryFn: async () => unwrap(await api.bills[":id"].$get({ param: { id } })),
+  });
