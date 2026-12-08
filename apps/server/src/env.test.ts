@@ -23,3 +23,14 @@ test("parseEnv refuses missing or weak settings", () => {
   expect(() => parseEnv({})).toThrow(/DATABASE_URL/);
   expect(() => parseEnv({ ...valid, BETTER_AUTH_SECRET: "short" })).toThrow(/BETTER_AUTH_SECRET/);
 });
+
+test("production requires https and an invite list", () => {
+  const prod = { ...valid, NODE_ENV: "production" };
+  expect(() => parseEnv(prod)).toThrow(/BETTER_AUTH_URL[\s\S]*SIGNUP_ALLOWLIST/);
+  const ok = parseEnv({
+    ...prod,
+    BETTER_AUTH_URL: "https://pa.example.com",
+    SIGNUP_ALLOWLIST: "me@example.com",
+  });
+  expect(ok.NODE_ENV).toBe("production");
+});

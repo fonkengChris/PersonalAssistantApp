@@ -1,5 +1,6 @@
 import { zValidator } from "@hono/zod-validator";
 import { APP_NAME, CircleUpdateSchema, type HelloResponse, IdParamSchema } from "@pa/shared";
+import * as Sentry from "@sentry/bun";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
@@ -63,7 +64,16 @@ export function createApp({ db, auth }: { db: Db; auth: Auth }) {
     .on(["GET", "POST"], "/auth/*", (c) => auth.handler(c.req.raw))
     .route("/", protectedApi);
 
-  return new Hono().use(logger()).route("/api", api);
+  const app = new Hono().use(logger()).route("/api", api);
+
+  // Unexpected errors: report to Sentry (a no-op when it isn't configured) and answer calmly.
+  app.onError((err, c) => {
+    Sentry.captureException(err);
+    console.error(err);
+    return c.json({ error: "Something went wrong on our side. Please try again." }, 500);
+  });
+
+  return app;
 }
 
 /** Route types for the web app's typed RPC client (`hc`). */

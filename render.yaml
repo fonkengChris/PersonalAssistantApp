@@ -1,0 +1,38 @@
+# Render Blueprint: one always-on web service + Render Postgres, both in Frankfurt (closest to the UK).
+# Create it from the Render dashboard: New > Blueprint > pick this repo.
+# Values marked `sync: false` are asked for in the dashboard on first creation.
+
+databases:
+  - name: pa-db
+    plan: 0.1c-256mb # paid: free databases expire
+    region: frankfurt
+    postgresMajorVersion: "19" # matches local development
+    databaseName: pa
+    user: pa
+    ipAllowList: [] # private network only; the web service connects internally
+
+services:
+  - type: web
+    name: pa-app
+    runtime: docker
+    plan: 0.5c-512mb # paid: free services spin down, and the scheduler must never sleep
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    preDeployCommand: bun apps/server/src/db/migrate.ts
+    autoDeployTrigger: checksPass # deploy main only after GitHub Actions pass
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: pa-db
+          property: connectionString
+      - key: BETTER_AUTH_SECRET
+        generateValue: true
+      - key: BETTER_AUTH_URL # e.g. https://pa-app.onrender.com, or your own domain later
+        sync: false
+      - key: SIGNUP_ALLOWLIST # your email; nobody else can create an account
+        sync: false
+      - key: SENTRY_DSN # server project DSN (optional)
+        sync: false
+      - key: VITE_SENTRY_DSN # web project DSN (optional), baked into the build
+        sync: false

@@ -1,0 +1,20 @@
+import { queryOptions } from "@tanstack/react-query";
+import { api, unwrap } from "./api";
+import { authClient } from "./auth-client";
+
+/** The signed-in session, or null. The single source of truth for "am I signed in?". */
+export const sessionQuery = queryOptions({
+  queryKey: ["session"],
+  queryFn: async () => (await authClient.getSession()).data ?? null,
+  staleTime: 5 * 60 * 1000,
+});
+
+export const meQuery = queryOptions({
+  queryKey: ["me"],
+  queryFn: async () => unwrap(await api.me.$get()),
+});
+
+export const circlesQuery = queryOptions({
+  queryKey: ["circles"],
+  queryFn: async () => unwrap(await api.circles.$get()),
+});

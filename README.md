@@ -39,6 +39,26 @@ Better Auth handles accounts (email + password, and passkeys) at `/api/auth`. Ev
 - In production, set `SIGNUP_ALLOWLIST` to your email so nobody else can create an account.
 - After upgrading Better Auth or adding a plugin, run `bun run --filter @pa/server auth:tables` and compare with `apps/server/src/db/schema/auth.ts`.
 
+## Web app
+
+React + Vite, with TanStack Router (file-based routes in `apps/web/src/routes`, route tree generated into `routeTree.gen.ts`), TanStack Query over Hono's typed client (`apps/web/src/lib`), and Tailwind + shadcn/ui (`bunx --bun shadcn@latest add <component>` from `apps/web`). Signed-in screens live under `routes/_app/`, whose layout redirects to `/sign-in` without a session.
+
+## Deploying (Render)
+
+One Docker web service serves the web app and `/api`, with Render Postgres 19 (`render.yaml`). Pushes to `main` run GitHub Actions; Render deploys only when they pass, running migrations first (`preDeployCommand`).
+
+First-time setup:
+
+1. Push this repo to GitHub.
+2. Render dashboard: **New > Blueprint**, pick the repo. It creates `pa-app` and `pa-db`.
+3. When asked, set:
+   - `BETTER_AUTH_URL`: the service's URL, e.g. `https://pa-app.onrender.com` (you'll see it after creation; set it and redeploy if needed).
+   - `SIGNUP_ALLOWLIST`: your email.
+   - `SENTRY_DSN` / `VITE_SENTRY_DSN`: from two Sentry projects (Bun and React), or leave empty.
+4. Open the URL on your phone, create your account, sign in.
+
+To test the production image locally: `docker build -t pa-app .` (it expects a Postgres it can reach over TCP).
+
 ## Local database
 
 Development uses a natively installed PostgreSQL (no Docker). Production uses Render Postgres on the same major version (19).
