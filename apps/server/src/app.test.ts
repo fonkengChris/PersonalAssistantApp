@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { app } from "./app";
+import { createApp } from "./app";
+import type { Auth } from "./auth";
+import type { Db } from "./db/client";
+
+// Public routes need neither a database nor auth.
+const app = createApp({ db: {} as Db, auth: {} as Auth });
 
 test("GET /api/hello returns a message", async () => {
   const res = await app.request("/api/hello");

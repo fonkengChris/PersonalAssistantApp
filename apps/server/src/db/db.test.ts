@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 import { createDb } from "./client";
-import { runMigrations } from "./migrate";
 import { bankAccounts, bills, people, remindersSent, user } from "./schema";
 import { SEED_USER, seed } from "./seed";
+import { resetTestDatabase } from "./test-utils";
 
 const url = process.env.TEST_DATABASE_URL;
 
@@ -23,10 +23,7 @@ describe.skipIf(!url)("database (TEST_DATABASE_URL)", () => {
 
   beforeAll(async () => {
     // Start from an empty database so we prove migrations apply cleanly from scratch.
-    await db.execute(sql`drop schema if exists drizzle cascade`);
-    await db.execute(sql`drop schema if exists public cascade`);
-    await db.execute(sql`create schema public`);
-    await runMigrations(url ?? "");
+    await resetTestDatabase(url ?? "");
     await seed(url ?? "");
   });
 

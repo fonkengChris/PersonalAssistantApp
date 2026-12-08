@@ -29,6 +29,16 @@ packages/shared  Shared types, schemas and planner logic
 
 Copy `.env.example` to `.env` and `.env.test.example` to `.env.test` before running.
 
+## Sign-in
+
+Better Auth handles accounts (email + password, and passkeys) at `/api/auth`. Everything else under `/api` needs a session, and route code reads and writes data only through `forUser(db, userId)` (`apps/server/src/db/scoped.ts`), which filters every query by the signed-in user.
+
+- Set `BETTER_AUTH_SECRET` in `.env` (`openssl rand -base64 32`).
+- Open http://localhost:5173 (not :3000): the browser origin must match `BETTER_AUTH_URL` for cookies and passkeys.
+- Passkeys need `localhost` or HTTPS, so a phone on your LAN over plain http can't use them in development.
+- In production, set `SIGNUP_ALLOWLIST` to your email so nobody else can create an account.
+- After upgrading Better Auth or adding a plugin, run `bun run --filter @pa/server auth:tables` and compare with `apps/server/src/db/schema/auth.ts`.
+
 ## Local database
 
 Development uses a natively installed PostgreSQL (no Docker). Production uses Render Postgres on the same major version (19).

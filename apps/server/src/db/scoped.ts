@@ -1,0 +1,75 @@
+import { and, eq, type SQL } from "drizzle-orm";
+import type { PgColumn, PgTable, PgUpdateSetSource } from "drizzle-orm/pg-core";
+import type { Db } from "./client";
+
+/** Any table with a `userId` column, i.e. every user-data table. */
+export type UserTable = PgTable & { userId: PgColumn };
+
+type Insert<T extends UserTable> = Omit<T["$inferInsert"], "userId">;
+type Patch<T extends UserTable> = Partial<Omit<T["$inferInsert"], "userId" | "id">>;
+
+/**
+ * The only way route code touches user data (rule 4). Every read, update and delete is
+ * filtered by `user_id`, and every insert has it stamped on. A row that belongs to someone
+ * else simply doesn't exist from here: reads return nothing and writes change nothing.
+ *
+ * For queries these methods can't express (joins, aggregates), build the WHERE with
+ * `owned(table, ...)` so the user filter is never forgotten.
+ */
+export function forUser(db: Db, userId: string) {
+  if (!userId) throw new Error("forUser requires a userId");
+
+  const owned = <T extends UserTable>(table: T, ...where: (SQL | undefined)[]) =>
+    and(eq(table.userId, userId), ...where) as SQL;
+
+  return {
+    userId,
+    owned,
+
+    findMany<T extends UserTable>(table: T, ...where: (SQL | undefined)[]) {
+      return db
+        .select()
+        .from(table as PgTable)
+        .where(owned(table, ...where)) as unknown as Promise<T["$inferSelect"][]>;
+    },
+
+    async findOne<T extends UserTable>(
+      table: T,
+      ...where: (SQL | undefined)[]
+    ): Promise<T["$inferSelect"] | undefined> {
+      const rows = (await db
+        .select()
+        .from(table as PgTable)
+        .where(owned(table, ...where))
+        .limit(1)) as T["$inferSelect"][];
+      return rows[0];
+    },
+
+    insert<T extends UserTable>(table: T, values: Insert<T> | Insert<T>[]) {
+      const stamped = (Array.isArray(values) ? values : [values]).map((v) => ({ ...v, userId }));
+      return db
+        .insert(table)
+        .values(stamped as T["$inferInsert"][])
+        .returning() as unknown as Promise<T["$inferSelect"][]>;
+    },
+
+    update<T extends UserTable>(table: T, patch: Patch<T>, ...where: (SQL | undefined)[]) {
+      // Strip any userId smuggled in at runtime: rows can't be handed to another user.
+      const { userId: _ignored, ...safe } = patch as Record<string, unknown>;
+      return db
+        .update(table)
+        .set(safe as PgUpdateSetSource<T>)
+        .where(owned(table, ...where))
+        .returning() as unknown as Promise<T["$inferSelect"][]>;
+    },
+
+    delete<T extends UserTable>(table: T, ...where: (SQL | undefined)[]) {
+      return db
+        .delete(table)
+        .where(owned(table, ...where))
+        .returning() as unknown as Promise<T["$inferSelect"][]>;
+    },
+  };
+}
+
+export type Scoped = ReturnType<typeof forUser>;

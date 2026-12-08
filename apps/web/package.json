@@ -10,8 +10,10 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@better-auth/passkey": "1.7.30",
     "@pa/server": "workspace:*",
     "@pa/shared": "workspace:*",
+    "better-auth": "1.7.30",
     "hono": "4.13.23",
     "react": "19.3.1",
     "react-dom": "19.3.1"

@@ -1,21 +1,18 @@
-import { useEffect, useState } from "react";
-import { api } from "./api";
+import { AuthScreen } from "./AuthScreen";
+import { useSession } from "./auth-client";
+import { Home } from "./Home";
 
+/** Gate: nothing but the sign-in screen is reachable without a session. */
 export function App() {
-  const [message, setMessage] = useState<string>("Connecting to the server…");
+  const { data: session, isPending } = useSession();
 
-  useEffect(() => {
-    api.hello
-      .$get()
-      .then((res) => res.json())
-      .then((data) => setMessage(data.message))
-      .catch(() => setMessage("Couldn't reach the server. Is it running?"));
-  }, []);
+  if (isPending) {
+    return (
+      <main className="screen">
+        <p className="muted">Loading…</p>
+      </main>
+    );
+  }
 
-  return (
-    <main style={{ fontFamily: "system-ui, sans-serif", padding: "2rem" }}>
-      <h1>Personal Assistant</h1>
-      <p>{message}</p>
-    </main>
-  );
+  return session ? <Home name={session.user.name} /> : <AuthScreen />;
 }

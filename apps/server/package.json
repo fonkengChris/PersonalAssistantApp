@@ -15,10 +15,14 @@
     "db:generate": "bun --env-file=../../.env run drizzle-kit generate",
     "db:migrate": "bun --env-file=../../.env src/db/migrate.ts",
     "db:seed": "bun --env-file=../../.env src/db/seed.ts",
-    "db:studio": "bun --env-file=../../.env run drizzle-kit studio"
+    "db:studio": "bun --env-file=../../.env run drizzle-kit studio",
+    "auth:tables": "bun --env-file=../../.env src/scripts/auth-tables.ts"
   },
   "dependencies": {
+    "@better-auth/passkey": "1.7.30",
+    "@hono/zod-validator": "0.9.1",
     "@pa/shared": "workspace:*",
+    "better-auth": "1.7.30",
     "drizzle-orm": "0.45.4",
     "hono": "4.13.23",
     "pg": "8.23.1",

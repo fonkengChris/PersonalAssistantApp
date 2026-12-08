@@ -254,7 +254,7 @@ Bills come before people: they are simpler, the stakes (money) are higher, and t
 ## Progress
 
 - [x] Stage 0: Project setup
-- [ ] Stage 1: Database and schema
+- [x] Stage 1: Database and schema
 - [ ] Stage 2: Authentication and user scoping
 - [ ] Stage 3: App skeleton and first deploy
 - [ ] Stage 4: Accounts and bills

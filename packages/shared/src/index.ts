@@ -1,4 +1,5 @@
 export * from "./defaults";
+export * from "./schemas";
 
 export const APP_NAME = "Personal Assistant";
 

@@ -1,0 +1,58 @@
+import { passkey } from "@better-auth/passkey";
+import { APP_NAME } from "@pa/shared";
+import { betterAuth } from "better-auth";
+import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { APIError } from "better-auth/api";
+import type { Db } from "./db/client";
+import { provisionUser } from "./db/provision";
+import * as schema from "./db/schema";
+import type { Env } from "./env";
+
+type AuthEnv = Pick<Env, "BETTER_AUTH_SECRET" | "BETTER_AUTH_URL" | "SIGNUP_ALLOWLIST">;
+
+/**
+ * Better Auth: email + password and passkeys. Mounted at /api/auth on the same origin as the
+ * web app, so session cookies are first-party (HTTP-only, Secure in production, SameSite=Lax).
+ */
+export function createAuth(db: Db, env: AuthEnv) {
+  const origin = new URL(env.BETTER_AUTH_URL).origin;
+  return betterAuth({
+    appName: APP_NAME,
+    baseURL: origin,
+    basePath: "/api/auth",
+    secret: env.BETTER_AUTH_SECRET,
+    trustedOrigins: [origin],
+    database: drizzleAdapter(db, { provider: "pg", schema }),
+    emailAndPassword: { enabled: true, minPasswordLength: 12 },
+    session: {
+      expiresIn: 60 * 60 * 24 * 30, // 30 days: it's a phone app you open every day
+      updateAge: 60 * 60 * 24,
+    },
+    plugins: [
+      passkey({
+        rpID: new URL(origin).hostname,
+        rpName: APP_NAME,
+        origin,
+      }),
+    ],
+    databaseHooks: {
+      user: {
+        create: {
+          before: async (user) => {
+            const allow = env.SIGNUP_ALLOWLIST;
+            if (allow.length > 0 && !allow.includes(user.email.toLowerCase())) {
+              throw new APIError("FORBIDDEN", { message: "Sign-up is invite-only for now." });
+            }
+            return { data: user };
+          },
+          // First sign-in starts with settings and the default circles.
+          after: async (user) => {
+            await provisionUser(db, user.id);
+          },
+        },
+      },
+    },
+  });
+}
+
+export type Auth = ReturnType<typeof createAuth>;
