@@ -10,6 +10,7 @@ export async function resetTestDatabase(url: string) {
   const { db, pool } = createDb(url);
   try {
     await db.execute(sql`drop schema if exists drizzle cascade`);
+    await db.execute(sql`drop schema if exists pgboss cascade`);
     await db.execute(sql`drop schema if exists public cascade`);
     await db.execute(sql`create schema public`);
   } finally {

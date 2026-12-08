@@ -102,3 +102,27 @@ export function localToday(now: Date, timeZone: string): IsoDate {
 export function daysBetween(a: IsoDate, b: IsoDate): number {
   return Math.round((toUtc(b).getTime() - toUtc(a).getTime()) / 86_400_000);
 }
+
+/** The local wall-clock time in an IANA time zone, as "HH:MM" (24-hour). */
+export function localTime(now: Date, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(now);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
+  return `${get("hour")}:${get("minute")}`;
+}
+
+/**
+ * Whether `time` ("HH:MM", seconds ignored) falls in quiet hours from `start` up to `end`.
+ * Quiet hours may cross midnight (21:30 to 08:00). Equal start and end means none.
+ */
+export function isQuietTime(time: string, start: string, end: string): boolean {
+  const t = time.slice(0, 5);
+  const s = start.slice(0, 5);
+  const e = end.slice(0, 5);
+  if (s === e) return false;
+  return s < e ? t >= s && t < e : t >= s || t < e;
+}

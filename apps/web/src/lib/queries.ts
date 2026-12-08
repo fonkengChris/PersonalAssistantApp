@@ -39,3 +39,9 @@ export const pushQuery = queryOptions({
   queryKey: ["push"],
   queryFn: async () => unwrap(await api.push.$get()),
 });
+
+export const schedulerQuery = queryOptions({
+  queryKey: ["scheduler"],
+  queryFn: async () => unwrap(await api.scheduler.$get()),
+  refetchInterval: 60_000,
+});

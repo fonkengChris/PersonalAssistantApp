@@ -13,6 +13,7 @@ import { accountRoutes } from "./routes/accounts";
 import { billRoutes } from "./routes/bills";
 import { circleRoutes } from "./routes/circles";
 import { pushRoutes } from "./routes/push";
+import { schedulerHealth } from "./scheduler/runs";
 
 export function createApp({
   db,
@@ -49,7 +50,9 @@ export function createApp({
     .route("/circles", circleRoutes)
     .route("/accounts", accountRoutes)
     .route("/bills", billRoutes)
-    .route("/push", pushRoutes);
+    .route("/push", pushRoutes)
+    /** Whether reminders are being checked on time (rule 5: surface missed runs). */
+    .get("/scheduler", async (c) => c.json(await schedulerHealth(db, c.var.now)));
 
   // Public routes are registered first, so the auth middleware above never runs for them.
   const api = new Hono()

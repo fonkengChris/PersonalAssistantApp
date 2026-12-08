@@ -1,6 +1,7 @@
 import { and, eq, type SQL } from "drizzle-orm";
 import type { PgColumn, PgTable, PgUpdateSetSource } from "drizzle-orm/pg-core";
 import type { Executor } from "./client";
+import { userSettings } from "./schema";
 
 /** Any table with a `userId` column, i.e. every user-data table. */
 export type UserTable = PgTable & { userId: PgColumn };
@@ -58,6 +59,19 @@ export function forUser(db: Executor, userId: string) {
         .returning() as unknown as Promise<T["$inferSelect"][]>;
     },
 
+    /**
+     * Inserts rows, skipping any that would break a unique constraint, and returns only the
+     * rows actually inserted. Used to claim reminders exactly once (rule 3).
+     */
+    insertOrSkip<T extends UserTable>(table: T, values: Insert<T> | Insert<T>[]) {
+      const stamped = (Array.isArray(values) ? values : [values]).map((v) => ({ ...v, userId }));
+      return db
+        .insert(table)
+        .values(stamped as T["$inferInsert"][])
+        .onConflictDoNothing()
+        .returning() as unknown as Promise<T["$inferSelect"][]>;
+    },
+
     update<T extends UserTable>(table: T, patch: Patch<T>, ...where: (SQL | undefined)[]) {
       // Strip any userId smuggled in at runtime: rows can't be handed to another user.
       const { userId: _ignored, ...safe } = patch as Record<string, unknown>;
@@ -82,4 +96,13 @@ export type Scoped = ReturnType<typeof forUser>;
 /** Runs `fn` in a transaction, with data access scoped to the same user. */
 export function scopedTransaction<R>(scoped: Scoped, fn: (tx: Scoped) => Promise<R>): Promise<R> {
   return scoped.db.transaction((tx) => fn(forUser(tx, scoped.userId)));
+}
+
+/**
+ * Every user's id: the scheduler's starting point. Jobs that act for all users list the ids
+ * here, then do all their reading and writing through `forUser` (rule 4).
+ */
+export async function allUserIds(db: Executor): Promise<string[]> {
+  const rows = await db.select({ userId: userSettings.userId }).from(userSettings);
+  return rows.map((r) => r.userId);
 }

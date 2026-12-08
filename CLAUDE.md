@@ -89,7 +89,7 @@ These override the spec's data model table:
 1. Store all timestamps in UTC. Keep IANA time zones for the user and each person. Convert only for display and slot matching.
 2. A collection day of 29-31 falls on the month's last day in shorter months. Direct debits on weekends or UK bank holidays move to the next working day.
 3. Send each reminder exactly once: insert into `reminders_sent` (unique on kind + ref_id + scheduled_for) before sending.
-4. Every DB query on user data goes through a helper that requires `user_id`. No unscoped reads or writes. (Only the global tables `bank_holidays` and `scheduler_runs` are exempt.) One narrow exception: when a browser subscribes to push with an endpoint already saved under another account, that row is deleted by endpoint and re-created for the signed-in user (the endpoint is a secret only that browser holds, so it proves the device).
+4. Every DB query on user data goes through a helper that requires `user_id`. No unscoped reads or writes. (Only the global tables `bank_holidays` and `scheduler_runs` are exempt.) One narrow exception: when a browser subscribes to push with an endpoint already saved under another account, that row is deleted by endpoint and re-created for the signed-in user (the endpoint is a secret only that browser holds, so it proves the device). Scheduler jobs that act for every user start from `allUserIds(db)` (ids only), then do all reading and writing through `forUser`.
 5. The scheduler must never sleep. Log every run and surface missed runs.
 6. Remove push subscriptions on 404/410 responses.
 7. Automatic daily backups.

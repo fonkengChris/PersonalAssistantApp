@@ -5,6 +5,8 @@ import {
   daysBetween,
   isIsoDate,
   isoWeekday,
+  isQuietTime,
+  localTime,
   localToday,
   nextWorkingDay,
 } from "./dates";
@@ -78,5 +80,29 @@ describe("money (integer pence, rule 10)", () => {
     expect(formatPence(123450)).toBe("£1,234.50");
     expect(penceToInput(1099)).toBe("10.99");
     expect(penceToInput(5)).toBe("0.05");
+  });
+});
+
+describe("quiet hours", () => {
+  test("localTime follows the zone and summer time", () => {
+    expect(localTime(new Date("2026-12-08T07:59:00Z"), "Europe/London")).toBe("07:59");
+    expect(localTime(new Date("2026-07-08T07:59:00Z"), "Europe/London")).toBe("08:59");
+    expect(localTime(new Date("2026-12-08T23:05:00Z"), "Africa/Douala")).toBe("00:05");
+  });
+
+  test("overnight quiet hours wrap past midnight", () => {
+    const quiet = (t: string) => isQuietTime(t, "21:30:00", "08:00:00");
+    expect(quiet("21:29")).toBe(false);
+    expect(quiet("21:30")).toBe(true);
+    expect(quiet("03:00")).toBe(true);
+    expect(quiet("07:59")).toBe(true);
+    expect(quiet("08:00")).toBe(false);
+    expect(quiet("12:00")).toBe(false);
+  });
+
+  test("daytime quiet hours, and none at all", () => {
+    expect(isQuietTime("13:00", "12:00", "14:00")).toBe(true);
+    expect(isQuietTime("14:00", "12:00", "14:00")).toBe(false);
+    expect(isQuietTime("03:00", "00:00", "00:00")).toBe(false);
   });
 });

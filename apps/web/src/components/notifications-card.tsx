@@ -6,7 +6,7 @@ import { api, unwrap } from "@/lib/api";
 import { formatInstant } from "@/lib/format";
 import { isInstalled, promptInstall, useCanInstall } from "@/lib/install";
 import { currentSubscription, disablePush, enablePush, pushSupport } from "@/lib/push";
-import { pushQuery } from "@/lib/queries";
+import { pushQuery, schedulerQuery } from "@/lib/queries";
 
 const thisDeviceQuery = {
   queryKey: ["push", "this-device"],
@@ -125,6 +125,7 @@ export function NotificationsCard() {
       </CardHeader>
       <CardContent className="grid gap-4">
         {body}
+        <SchedulerStatus />
         {others.length > 0 && (
           <div className="grid gap-1 text-sm">
             <p className="text-muted-foreground">Also on</p>
@@ -165,5 +166,37 @@ export function InstallCard() {
         </Button>
       </CardContent>
     </Card>
+  );
+}
+
+const minutesAgo = (at: string) =>
+  Math.max(0, Math.round((Date.now() - new Date(at).getTime()) / 60_000));
+
+/** When reminders were last checked: surfaces a scheduler that has stopped (rule 5). */
+function SchedulerStatus() {
+  const status = useQuery(schedulerQuery);
+  if (!status.data) return null;
+  const { lastTickAt, healthy } = status.data;
+  if (!lastTickAt) {
+    return (
+      <p className="text-muted-foreground text-xs">
+        Reminders start being checked within a few minutes of the server starting.
+      </p>
+    );
+  }
+  const ago = minutesAgo(lastTickAt);
+  if (healthy) {
+    return (
+      <p className="text-muted-foreground text-xs">
+        Reminders checked {ago <= 1 ? "just now" : `${ago} minutes ago`}.
+      </p>
+    );
+  }
+  return (
+    <p role="status" className="text-destructive text-xs">
+      Reminders haven't been checked since {formatInstant(lastTickAt)},{" "}
+      {new Date(lastTickAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}.
+      The server may be off; anything due will go out once it's back.
+    </p>
   );
 }

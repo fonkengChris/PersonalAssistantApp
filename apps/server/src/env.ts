@@ -33,6 +33,10 @@ const EnvSchema = z
     VAPID_PRIVATE_KEY: z.string().default(""),
     /** Who push services can contact about this sender: `mailto:you@example.com` or an https URL. */
     VAPID_SUBJECT: z.string().default(""),
+    /** Runs the reminder scheduler in this process. "off" for a second API-only process. */
+    SCHEDULER: z.enum(["on", "off"]).default("on"),
+    /** healthchecks.io ping URL for the 5-minute tick: alerts you if reminders stop. Optional. */
+    HEALTHCHECKS_PING_URL: z.union([z.literal(""), z.url()]).default(""),
   })
   .refine((e) => e.NODE_ENV !== "production" || e.BETTER_AUTH_URL.startsWith("https://"), {
     path: ["BETTER_AUTH_URL"],

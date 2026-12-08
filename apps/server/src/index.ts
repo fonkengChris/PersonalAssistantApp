@@ -19,14 +19,37 @@ const { createDb } = await import("./db/client");
 const { serveWebApp } = await import("./static");
 const { ensureBankHolidays } = await import("./bank-holidays");
 const { createPusher } = await import("./push");
+const { startScheduler } = await import("./scheduler");
 
 const { db } = createDb(env.DATABASE_URL);
 const auth = createAuth(db, env);
 void ensureBankHolidays(db); // first start only; in the background, never blocks or crashes
 const push = pushConfig(env);
 if (!push) console.warn("Push notifications are off: set VAPID keys (`bun run push:keys`).");
-const app = createApp({ db, auth, pusher: push && createPusher(push) });
+const pusher = push && createPusher(push);
+const app = createApp({ db, auth, pusher });
 if (env.WEB_DIST_DIR) serveWebApp(app, env.WEB_DIST_DIR);
+
+// The scheduler runs in this process (rule 5: it must never sleep, hence an always-on server).
+const scheduler =
+  env.SCHEDULER === "on"
+    ? await startScheduler({
+        connectionString: env.DATABASE_URL,
+        db,
+        pusher,
+        healthcheckUrl: env.HEALTHCHECKS_PING_URL,
+      })
+    : null;
+if (scheduler) console.log("Scheduler started: tick every 5 minutes.");
+else console.warn("Scheduler is off (SCHEDULER=off): no reminders from this process.");
+
+// Deploys and Ctrl-C: let running jobs finish before exiting.
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.once(signal, async () => {
+    await scheduler?.stop().catch((err) => console.error("Scheduler stop failed", err));
+    process.exit(0);
+  });
+}
 
 console.log(`Server listening on port ${env.PORT} (${env.NODE_ENV})`);
 

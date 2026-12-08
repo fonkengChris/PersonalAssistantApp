@@ -42,3 +42,5 @@ services:
         sync: false
       - key: VAPID_SUBJECT # mailto:your-email
         sync: false
+      - key: HEALTHCHECKS_PING_URL # healthchecks.io check for the 5-minute tick (optional)
+        sync: false
