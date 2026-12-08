@@ -7,7 +7,14 @@
   },
   "files": {
     "ignoreUnknown": false,
-    "includes": ["**", "!**/routeTree.gen.ts", "!**/drizzle/meta"]
+    "includes": [
+      "**",
+      "!**/routeTree.gen.ts",
+      "!**/drizzle/meta",
+      "!.agents",
+      "!.claude/skills",
+      "!Personal Assistant Logos.html"
+    ]
   },
   "formatter": {
     "enabled": true,
