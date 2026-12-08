@@ -118,3 +118,30 @@ export function upcomingCollections(
   const to = addMonthsClamped(today, months);
   return collections(bill, holidays, today, to);
 }
+
+/** How long a changed amount stays flagged. */
+export const AMOUNT_CHANGE_FLAG_DAYS = 90;
+
+/**
+ * The amount a bill had before its latest change, if that change was recent and actually
+ * changed the amount. Drives "up from £10.99" flags. History rows can be in any order.
+ */
+export function previousAmount(
+  history: { amountPence: number; changedAt: Date | string }[],
+  now: Date,
+  withinDays = AMOUNT_CHANGE_FLAG_DAYS,
+): number | null {
+  const sorted = [...history].sort(
+    (a, b) => new Date(b.changedAt).getTime() - new Date(a.changedAt).getTime(),
+  );
+  const [latest, before] = sorted;
+  if (!latest || !before || latest.amountPence === before.amountPence) return null;
+  const age = now.getTime() - new Date(latest.changedAt).getTime();
+  return age <= withinDays * 86_400_000 ? before.amountPence : null;
+}
+
+/** "up from £10.99" / "down from £50.00". */
+export function changePhrase(amountPence: number, previousPence: number, currency = "GBP") {
+  const fmt = new Intl.NumberFormat("en-GB", { style: "currency", currency });
+  return `${amountPence > previousPence ? "up" : "down"} from ${fmt.format(previousPence / 100)}`;
+}

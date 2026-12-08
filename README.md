@@ -71,13 +71,13 @@ App icons are generated from `apps/web/public/icon.svg` with `bun run --filter @
 
 The server runs a pg-boss scheduler in the same process (jobs live in Postgres, schema `pgboss`):
 
-| Job                     | When                 | Does                                                         |
-| ----------------------- | -------------------- | ------------------------------------------------------------ |
-| `tick`                  | every 5 minutes      | bill warnings (3 days ahead by default), outside quiet hours |
-| `nightly`               | 03:15 London         | rolls bill dates a year ahead, prunes the run log            |
-| `refresh-bank-holidays` | Mondays 03:30 London | refreshes the GOV.UK feed, then re-dates bills               |
+| Job                     | When                 | Does                                                                                  |
+| ----------------------- | -------------------- | ------------------------------------------------------------------------------------- |
+| `tick`                  | every 5 minutes      | bill warnings, manual-bill nudges, renewals, trial ends, payday (outside quiet hours) |
+| `nightly`               | 03:15 London         | rolls bill dates a year ahead, prunes the run log                                     |
+| `refresh-bank-holidays` | Mondays 03:30 London | refreshes the GOV.UK feed, then re-dates bills                                        |
 
-Each warning is claimed in `reminders_sent` before it's sent, so two servers (or a retried job) never send it twice. Every run is logged in `scheduler_runs`; Settings shows when reminders were last checked and warns if ticks have stopped.
+Direct debits get one warning (3 days ahead by default; covered accounts on the payday plan stay quiet). Bills you pay yourself get a daily nudge until marked paid (up to 7 days after the due date). Renewals come 4 weeks ahead, trial ends 3 days ahead, and on payday a summary of what to move into each account. Each reminder is claimed in `reminders_sent` before it's sent, so two servers (or a retried job) never send it twice. Every run is logged in `scheduler_runs`; Settings shows when reminders were last checked and warns if ticks have stopped.
 
 **Alerts when it stops:** create a check on healthchecks.io (period 5 minutes, grace 10 minutes), put its ping URL in `HEALTHCHECKS_PING_URL`, and restart. Each tick pings it; a failed tick pings `/fail`; no pings (server stopped) sets off the alert.
 

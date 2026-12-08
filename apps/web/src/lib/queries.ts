@@ -1,4 +1,4 @@
-import { queryOptions } from "@tanstack/react-query";
+import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { api, unwrap } from "./api";
 import { authClient } from "./auth-client";
 
@@ -45,3 +45,21 @@ export const schedulerQuery = queryOptions({
   queryFn: async () => unwrap(await api.scheduler.$get()),
   refetchInterval: 60_000,
 });
+
+export const paydayQuery = (which: "current" | "next") =>
+  queryOptions({
+    queryKey: ["payday", which],
+    queryFn: async () => unwrap(await api.payday.$get({ query: { which } })),
+  });
+
+export const upcomingBillsQuery = queryOptions({
+  queryKey: ["bills", "upcoming"],
+  queryFn: async () => unwrap(await api.bills.upcoming.$get()),
+});
+
+/** After any bill, account or payday change: refresh everything derived from bills. */
+export const refreshBillData = (queryClient: QueryClient) =>
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: ["bills"] }),
+    queryClient.invalidateQueries({ queryKey: ["payday"] }),
+  ]);

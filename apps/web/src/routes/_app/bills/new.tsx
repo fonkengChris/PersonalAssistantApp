@@ -8,7 +8,7 @@ import { BillForm } from "@/components/bill-form";
 import { Page } from "@/components/page";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { api, unwrap } from "@/lib/api";
-import { accountsQuery, billsQuery } from "@/lib/queries";
+import { accountsQuery, refreshBillData } from "@/lib/queries";
 
 export const Route = createFileRoute("/_app/bills/new")({ component: NewBill });
 
@@ -20,7 +20,7 @@ function NewBill() {
   const create = useMutation({
     mutationFn: async (bill: BillCreate) => unwrap(await api.bills.$post({ json: bill })),
     onSuccess: async (bill) => {
-      await queryClient.invalidateQueries({ queryKey: billsQuery.queryKey });
+      await refreshBillData(queryClient);
       toast.success(`${bill.name} added.`);
       await navigate({ to: "/bills/$billId", params: { billId: bill.id } });
     },

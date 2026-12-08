@@ -18,56 +18,69 @@ import { forUser } from "../db/scoped";
 import { resetTestDatabase, TEST_DATABASE_URL as url } from "../db/test-utils";
 import { createPusher, type SendFn } from "../push";
 import {
-  billWarningPayload,
-  type DueBill,
-  runBillWarnings,
-  warnUser,
-} from "../reminders/bill-warnings";
+  billRemindersPayload,
+  KIND,
+  type ReminderItem,
+  remindUser,
+  runBillReminders,
+  whenPhrase,
+} from "../reminders/bill-reminders";
 import { JOBS, jobHandlers, startScheduler } from ".";
 import { pingHealthcheck, recordRun, reportMissedTicks, schedulerHealth } from "./runs";
 
 const CONFIG = { publicKey: "pk", privateKey: "sk", subject: "mailto:t@example.com" };
 
-describe("bill warning wording", () => {
-  const bill = (over: Partial<DueBill>): DueBill => ({
-    eventId: "e",
-    billId: "b1",
-    name: "Council tax",
-    accountName: "Joint account",
-    dueOn: "2026-12-10",
-    amountPence: 16800,
-    currency: "GBP",
+describe("reminder wording", () => {
+  const item = (over: Partial<ReminderItem>): ReminderItem => ({
+    kind: KIND.warning,
+    refId: "e",
+    keyDate: "2026-12-10",
+    sortOn: "2026-12-10",
+    title: "Council tax leaves on Thursday",
+    body: "£168.00 from Joint account. Worth a quick check that it's covered.",
+    line: "Council tax: £168.00 from Joint account, on Thursday",
+    url: "/bills/b1",
     ...over,
   });
 
-  test("one bill names the bill, day, amount and account", () => {
-    expect(billWarningPayload([bill({})], "2026-12-07")).toEqual({
+  test("when phrases", () => {
+    expect(whenPhrase("2026-12-10", "2026-12-07")).toBe("on Thursday");
+    expect(whenPhrase("2026-12-10", "2026-12-09")).toBe("tomorrow");
+    expect(whenPhrase("2026-12-10", "2026-12-10")).toBe("today");
+    expect(whenPhrase("2026-12-10", "2026-12-11")).toBe("yesterday");
+    expect(whenPhrase("2026-12-14", "2026-12-07")).toBe("on Monday 14");
+  });
+
+  test("one item is its own notification", () => {
+    expect(billRemindersPayload([item({})])).toEqual({
       title: "Council tax leaves on Thursday",
       body: "£168.00 from Joint account. Worth a quick check that it's covered.",
       url: "/bills/b1",
-      tag: "bill-warning",
+      tag: "bills",
     });
-    expect(billWarningPayload([bill({})], "2026-12-09").title).toBe("Council tax leaves tomorrow");
-    expect(billWarningPayload([bill({})], "2026-12-10").title).toBe("Council tax leaves today");
   });
 
-  test("several bills become one notification, soonest first", () => {
-    const p = billWarningPayload(
-      [bill({ name: "Rent", dueOn: "2026-12-11", amountPence: 95000 }), bill({})],
-      "2026-12-09",
-    );
+  test("several warnings become one notification, soonest first", () => {
+    const p = billRemindersPayload([
+      item({ sortOn: "2026-12-11", line: "Rent: £950.00 from Joint account, on Friday" }),
+      item({}),
+    ]);
     expect(p.title).toBe("2 bills leave in the next few days");
     expect(p.body.split("\n")).toEqual([
-      "Council tax: £168.00 from Joint account, tomorrow",
+      "Council tax: £168.00 from Joint account, on Thursday",
       "Rent: £950.00 from Joint account, on Friday",
       "Worth a quick check they're covered.",
     ]);
-    expect(p.url).toBe("/bills");
   });
 
-  test("a long list is capped", () => {
-    const many = Array.from({ length: 8 }, (_, i) => bill({ name: `Bill ${i}`, eventId: `${i}` }));
-    expect(billWarningPayload(many, "2026-12-08").body).toContain("and 3 more");
+  test("a mix of kinds, and a long list, stay one calm notification", () => {
+    const mixed = billRemindersPayload([
+      item({}),
+      item({ kind: KIND.trialEnd, line: "Gym trial ends on Sunday" }),
+    ]);
+    expect(mixed.title).toBe("2 things about your bills");
+    const many = Array.from({ length: 8 }, (_, i) => item({ line: `Bill ${i}` }));
+    expect(billRemindersPayload(many).body).toContain("and 3 more");
   });
 });
 
@@ -161,8 +174,10 @@ describe.skipIf(!url)("scheduler", () => {
     await addBill("Council tax", 10, 16800); // Thu 10 Dec
     await addBill("Rent", 20, 95000); // not yet
 
-    expect(await warnUser(db, pusher, USER, new Date("2026-12-06T10:00:00Z"))).toBe("nothing-due");
-    expect(await warnUser(db, pusher, USER, MONDAY_10AM)).toBe("sent");
+    expect(await remindUser(db, pusher, USER, new Date("2026-12-06T10:00:00Z"))).toBe(
+      "nothing-due",
+    );
+    expect(await remindUser(db, pusher, USER, MONDAY_10AM)).toBe("sent");
     expect(sent).toEqual([
       {
         endpoint: "https://push.example.com/phone",
@@ -173,7 +188,7 @@ describe.skipIf(!url)("scheduler", () => {
 
     // Later ticks the same day, and the next days, send nothing more.
     for (const at of ["2026-12-07T10:05:00Z", "2026-12-08T09:00:00Z", "2026-12-10T08:30:00Z"]) {
-      expect(await warnUser(db, pusher, USER, new Date(at))).toBe("already-sent");
+      expect(await remindUser(db, pusher, USER, new Date(at))).toBe("already-sent");
     }
     expect(sent).toHaveLength(1);
     const ledger = await scoped.findMany(remindersSent);
@@ -187,7 +202,7 @@ describe.skipIf(!url)("scheduler", () => {
     await addBill("Energy", 9, 12000);
 
     const results = await Promise.all(
-      Array.from({ length: 5 }, () => runBillWarnings(db, pusher, MONDAY_10AM)),
+      Array.from({ length: 5 }, () => runBillReminders(db, pusher, MONDAY_10AM)),
     );
     expect(results.reduce((n, r) => n + r.sent, 0)).toBe(1);
     expect(sent).toHaveLength(1);
@@ -199,10 +214,10 @@ describe.skipIf(!url)("scheduler", () => {
     await addDevice();
     await addBill("Council tax", 10, 16800);
     // 22:00 Monday and 07:55 Tuesday in London are quiet (21:30 to 08:00).
-    expect(await warnUser(db, pusher, USER, new Date("2026-12-07T22:00:00Z"))).toBe("quiet");
-    expect(await warnUser(db, pusher, USER, new Date("2026-12-08T07:55:00Z"))).toBe("quiet");
+    expect(await remindUser(db, pusher, USER, new Date("2026-12-07T22:00:00Z"))).toBe("quiet");
+    expect(await remindUser(db, pusher, USER, new Date("2026-12-08T07:55:00Z"))).toBe("quiet");
     expect(await scoped.findMany(remindersSent)).toHaveLength(0);
-    expect(await warnUser(db, pusher, USER, new Date("2026-12-08T08:00:00Z"))).toBe("sent");
+    expect(await remindUser(db, pusher, USER, new Date("2026-12-08T08:00:00Z"))).toBe("sent");
     expect(sent[0]?.title).toBe("Council tax leaves on Thursday");
   });
 
@@ -212,7 +227,7 @@ describe.skipIf(!url)("scheduler", () => {
     await scoped.update(userSettings, { timeZone: "America/New_York" });
     try {
       // 10:00 UTC is 05:00 in New York: quiet.
-      expect(await warnUser(db, pusher, USER, MONDAY_10AM)).toBe("quiet");
+      expect(await remindUser(db, pusher, USER, MONDAY_10AM)).toBe("quiet");
     } finally {
       await scoped.update(userSettings, { timeZone: "Europe/London" });
     }
@@ -220,20 +235,20 @@ describe.skipIf(!url)("scheduler", () => {
 
   test("with no devices nothing is claimed, so it sends once a device is added", async () => {
     await addBill("Council tax", 10, 16800);
-    expect(await warnUser(db, pusher, USER, MONDAY_10AM)).toBe("no-devices");
+    expect(await remindUser(db, pusher, USER, MONDAY_10AM)).toBe("no-devices");
     expect(await scoped.findMany(remindersSent)).toHaveLength(0);
     await addDevice();
-    expect(await warnUser(db, pusher, USER, MONDAY_10AM)).toBe("sent");
+    expect(await remindUser(db, pusher, USER, MONDAY_10AM)).toBe("sent");
   });
 
   test("if no device can be reached, the claim is released and the next tick retries", async () => {
     await addDevice();
     await addBill("Council tax", 10, 16800);
     mode = "error";
-    expect(await warnUser(db, pusher, USER, MONDAY_10AM)).toBe("failed");
+    expect(await remindUser(db, pusher, USER, MONDAY_10AM)).toBe("failed");
     expect(await scoped.findMany(remindersSent)).toHaveLength(0);
     mode = "ok";
-    expect(await warnUser(db, pusher, USER, new Date("2026-12-07T10:05:00Z"))).toBe("sent");
+    expect(await remindUser(db, pusher, USER, new Date("2026-12-07T10:05:00Z"))).toBe("sent");
     expect(sent).toHaveLength(1);
   });
 
@@ -243,16 +258,16 @@ describe.skipIf(!url)("scheduler", () => {
     await scoped.update(bills, { active: false }, eq(bills.id, paused.id));
     const covered = await addBill("Council tax", 9, 16800);
     await scoped.update(billEvents, { status: "covered" }, eq(billEvents.billId, covered.id));
-    expect(await warnUser(db, pusher, USER, MONDAY_10AM)).toBe("nothing-due");
+    expect(await remindUser(db, pusher, USER, MONDAY_10AM)).toBe("nothing-due");
   });
 
   test("the warning window follows the user's setting", async () => {
     await addDevice();
     await addBill("Council tax", 12, 16800); // Sat 12 Dec, collected Mon 14 Dec
-    expect(await warnUser(db, pusher, USER, MONDAY_10AM)).toBe("nothing-due");
+    expect(await remindUser(db, pusher, USER, MONDAY_10AM)).toBe("nothing-due");
     await scoped.update(userSettings, { billWarningDays: 7 });
     try {
-      expect(await warnUser(db, pusher, USER, MONDAY_10AM)).toBe("sent");
+      expect(await remindUser(db, pusher, USER, MONDAY_10AM)).toBe("sent");
       expect(sent[0]?.title).toBe("Council tax leaves on Monday 14");
     } finally {
       await scoped.update(userSettings, { billWarningDays: 3 });

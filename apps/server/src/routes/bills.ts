@@ -1,18 +1,21 @@
 import { zValidator } from "@hono/zod-validator";
 import {
   BillCreateSchema,
+  BillEventPaidSchema,
   BillUpdateSchema,
   customIntervalOk,
   IdParamSchema,
   nextCollectionDate,
+  previousAmount,
 } from "@pa/shared";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { loadHolidaySet } from "../bank-holidays";
 import { syncBillEvents, upcomingEvents } from "../bills/sync";
-import { bankAccounts, billAmountChanges, bills } from "../db/schema";
+import { bankAccounts, billAmountChanges, billEvents, bills } from "../db/schema";
 import { scopedTransaction } from "../db/scoped";
 import { type AppEnv, userToday } from "../http";
+import { leavingSoon } from "../reminders/bill-reminders";
 
 const notFound = { error: "Bill not found." } as const;
 const noAccount = { error: "That account wasn't found. Pick one of yours." } as const;
@@ -24,17 +27,23 @@ export const billRoutes = new Hono<AppEnv>()
   /** Every bill with its account and next collection, soonest first. */
   .get("/", async (c) => {
     const { scoped } = c.var;
-    const [rows, accounts, holidays, today] = await Promise.all([
+    const [rows, accounts, holidays, today, history] = await Promise.all([
       scoped.findMany(bills),
       scoped.findMany(bankAccounts),
       loadHolidaySet(scoped.db),
       userToday(c),
+      scoped.findMany(billAmountChanges),
     ]);
     const accountName = new Map(accounts.map((a) => [a.id, a.name]));
     const list = rows.map((b) => ({
       ...b,
       accountName: accountName.get(b.accountId) ?? "",
       next: nextCollectionDate(b, holidays, today),
+      /** Set when the amount changed recently: the amount before. */
+      previousAmountPence: previousAmount(
+        history.filter((h) => h.billId === b.id),
+        c.var.now,
+      ),
     }));
     // Bills with a next date first (soonest first), then paused ones by name.
     list.sort(
@@ -44,6 +53,30 @@ export const billRoutes = new Hono<AppEnv>()
     );
     return c.json({ today, bills: list });
   })
+
+  /** For the Today screen: what leaves in the next 7 days, plus unpaid bills you pay yourself. */
+  .get("/upcoming", async (c) => {
+    const today = await userToday(c);
+    return c.json({ today, events: await leavingSoon(c.var.scoped, today, 7, c.var.now) });
+  })
+
+  /** Mark one collection of a bill you pay yourself as paid (stops its reminders), or undo. */
+  .post(
+    "/events/:id/paid",
+    zValidator("param", IdParamSchema),
+    zValidator("json", BillEventPaidSchema),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const { paid } = c.req.valid("json");
+      const [row] = await c.var.scoped.update(
+        billEvents,
+        paid ? { status: "paid", paidAt: new Date() } : { status: "upcoming", paidAt: null },
+        eq(billEvents.id, id),
+      );
+      if (!row) return c.json({ error: "That collection wasn't found." }, 404);
+      return c.json(row);
+    },
+  )
 
   .post("/", zValidator("json", BillCreateSchema), async (c) => {
     const input = c.req.valid("json");

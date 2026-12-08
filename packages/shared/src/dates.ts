@@ -87,6 +87,13 @@ export function nextWorkingDay(date: IsoDate, holidays: HolidaySet): IsoDate {
   return d;
 }
 
+/** `date` itself if it's a working day, otherwise the one before. */
+export function previousWorkingDay(date: IsoDate, holidays: HolidaySet): IsoDate {
+  let d = date;
+  for (let i = 0; i < 10 && !isWorkingDay(d, holidays); i++) d = addDays(d, -1);
+  return d;
+}
+
 /** Today's date in an IANA time zone, e.g. `localToday(new Date(), "Europe/London")`. */
 export function localToday(now: Date, timeZone: string): IsoDate {
   // en-CA formats as YYYY-MM-DD.

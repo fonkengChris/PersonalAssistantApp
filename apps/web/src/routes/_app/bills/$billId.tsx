@@ -1,10 +1,11 @@
-import { type BillUpdate, formatPence } from "@pa/shared";
+import { type BillUpdate, changePhrase, formatPence, previousAmount } from "@pa/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { BillForm } from "@/components/bill-form";
+import { MarkPaidButton } from "@/components/mark-paid-button";
 import { EmptyState, Page } from "@/components/page";
 import {
   AlertDialog,
@@ -22,7 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { api, unwrap } from "@/lib/api";
 import { describeSchedule, formatDay, formatInstant, METHOD_LABELS } from "@/lib/format";
-import { accountsQuery, billQuery, billsQuery } from "@/lib/queries";
+import { accountsQuery, billQuery, refreshBillData } from "@/lib/queries";
 
 export const Route = createFileRoute("/_app/bills/$billId")({ component: BillScreen });
 
@@ -34,7 +35,7 @@ function BillScreen() {
   const navigate = useNavigate();
   const [editing, setEditing] = useState(false);
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: billsQuery.queryKey });
+  const refresh = () => refreshBillData(queryClient);
 
   const update = useMutation({
     mutationFn: async (patch: BillUpdate) =>
@@ -85,6 +86,7 @@ function BillScreen() {
   }
 
   const { bill, account, events, amountHistory, today } = detail.data;
+  const changedFrom = previousAmount(amountHistory, new Date());
   const next = events[0];
 
   if (editing && accounts.data) {
@@ -120,6 +122,14 @@ function BillScreen() {
             </span>
             {!bill.active && <Badge variant="secondary">Paused</Badge>}
           </div>
+          {changedFrom !== null && (
+            <p className="text-sm">
+              {changePhrase(bill.amountPence, changedFrom, bill.currency).replace(/^./, (c) =>
+                c.toUpperCase(),
+              )}{" "}
+              recently. Worth checking the account has enough for it.
+            </p>
+          )}
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
             <dt className="text-muted-foreground">From</dt>
             <dd>{account?.name ?? "—"}</dd>
@@ -150,7 +160,7 @@ function BillScreen() {
           ) : (
             <ul className="grid gap-2 text-sm">
               {events.map((e) => (
-                <li key={e.id} className="flex justify-between gap-2">
+                <li key={e.id} className="flex items-center justify-between gap-2">
                   <span>
                     {formatDay(e.dueOn, today)}
                     {e.dueOn !== e.nominalOn && (
@@ -160,7 +170,17 @@ function BillScreen() {
                       </span>
                     )}
                   </span>
-                  <span className="tabular-nums">{formatPence(e.amountPence, bill.currency)}</span>
+                  <span className="flex items-center gap-2">
+                    {bill.method === "manual" && (
+                      <MarkPaidButton eventId={e.id} name={bill.name} paid={e.status === "paid"} />
+                    )}
+                    {e.status === "covered" && (
+                      <span className="text-muted-foreground text-xs">covered</span>
+                    )}
+                    <span className="tabular-nums">
+                      {formatPence(e.amountPence, bill.currency)}
+                    </span>
+                  </span>
                 </li>
               ))}
             </ul>

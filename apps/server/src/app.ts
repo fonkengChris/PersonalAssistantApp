@@ -12,7 +12,9 @@ import type { Pusher } from "./push";
 import { accountRoutes } from "./routes/accounts";
 import { billRoutes } from "./routes/bills";
 import { circleRoutes } from "./routes/circles";
+import { paydayRoutes } from "./routes/payday";
 import { pushRoutes } from "./routes/push";
+import { settingsRoutes } from "./routes/settings";
 import { schedulerHealth } from "./scheduler/runs";
 
 export function createApp({
@@ -51,6 +53,8 @@ export function createApp({
     .route("/accounts", accountRoutes)
     .route("/bills", billRoutes)
     .route("/push", pushRoutes)
+    .route("/payday", paydayRoutes)
+    .route("/settings", settingsRoutes)
     /** Whether reminders are being checked on time (rule 5: surface missed runs). */
     .get("/scheduler", async (c) => c.json(await schedulerHealth(db, c.var.now)));
 

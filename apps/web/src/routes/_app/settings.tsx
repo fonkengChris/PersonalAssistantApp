@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
+import { BillSettingsCard } from "@/components/bill-settings-card";
 import { InstallCard, NotificationsCard } from "@/components/notifications-card";
 import { Page } from "@/components/page";
 import { Button } from "@/components/ui/button";
@@ -37,6 +38,7 @@ function Settings() {
     <Page title="Settings">
       <NotificationsCard />
       <InstallCard />
+      <BillSettingsCard />
 
       <Card>
         <CardHeader>

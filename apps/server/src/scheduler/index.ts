@@ -4,7 +4,7 @@ import { refreshBankHolidays } from "../bank-holidays";
 import { syncAllBillEvents } from "../bills/sync-all";
 import type { Executor } from "../db/client";
 import type { Pusher } from "../push";
-import { runBillWarnings } from "../reminders/bill-warnings";
+import { runBillReminders } from "../reminders/bill-reminders";
 import { pingHealthcheck, pruneRuns, recordRun, reportMissedTicks } from "./runs";
 
 /**
@@ -14,7 +14,7 @@ import { pingHealthcheck, pruneRuns, recordRun, reportMissedTicks } from "./runs
  * scheduler_runs. Sending exactly once is still guaranteed by reminders_sent, not by pg-boss.
  */
 export const JOBS = {
-  /** Every 5 minutes: bill warnings now, slot reminders from Stage 14. */
+  /** Every 5 minutes: bill reminders and payday; slot reminders from Stage 14. */
   tick: "tick",
   /** Nightly: roll bill events forward, prune the run log. */
   nightly: "nightly",
@@ -47,7 +47,7 @@ export function jobHandlers({
       try {
         const result = await recordRun(db, JOBS.tick, async () => {
           await reportMissedTicks(db, now);
-          return pusher ? await runBillWarnings(db, pusher, now) : null;
+          return pusher ? await runBillReminders(db, pusher, now) : null;
         });
         await pingHealthcheck(healthcheckUrl, "success");
         return result;

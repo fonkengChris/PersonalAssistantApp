@@ -42,6 +42,12 @@ const FormSchema = z
     collectionDay: z.string().regex(/^([1-9]|[12]\d|3[01])$/, "A day from 1 to 31"),
     method: z.enum(BILL_METHODS),
     notes: z.string().max(500),
+    renewalOn: z
+      .string()
+      .refine((s) => s === "" || isIsoDate(s), "Use a real date, or leave it empty"),
+    trialEndsOn: z
+      .string()
+      .refine((s) => s === "" || isIsoDate(s), "Use a real date, or leave it empty"),
   })
   .refine((v) => v.frequency !== "custom" || /^\d{1,3}$/.test(v.intervalMonths), {
     path: ["intervalMonths"],
@@ -85,6 +91,8 @@ export function BillForm({
       collectionDay: initial?.collectionDay ? String(initial.collectionDay) : "",
       method: initial?.method ?? "direct_debit",
       notes: initial?.notes ?? "",
+      renewalOn: initial?.renewalOn ?? "",
+      trialEndsOn: initial?.trialEndsOn ?? "",
     },
   });
 
@@ -110,6 +118,8 @@ export function BillForm({
       collectionDay: Number(v.collectionDay),
       method: v.method,
       notes: v.notes.trim() || null,
+      renewalOn: v.renewalOn || null,
+      trialEndsOn: v.trialEndsOn || null,
     }),
   );
 
@@ -237,6 +247,28 @@ export function BillForm({
             </Select>
           )}
         />
+      </Field>
+
+      <Field
+        id="renewalOn"
+        label="Renews or contract ends (optional)"
+        hint={
+          frequency === "annual"
+            ? "Leave empty and you'll hear about it four weeks before the next yearly payment."
+            : "You'll get a heads-up about four weeks before, to compare prices."
+        }
+        error={errors.renewalOn?.message}
+      >
+        <Input id="renewalOn" type="date" {...register("renewalOn")} />
+      </Field>
+
+      <Field
+        id="trialEndsOn"
+        label="Free trial ends (optional)"
+        hint="You'll get a reminder three days before, in case you'd rather cancel."
+        error={errors.trialEndsOn?.message}
+      >
+        <Input id="trialEndsOn" type="date" {...register("trialEndsOn")} />
       </Field>
 
       <Field id="notes" label="Notes (optional)" error={errors.notes?.message}>

@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { api, unwrap } from "@/lib/api";
-import { accountsQuery, billsQuery } from "@/lib/queries";
+import { accountsQuery, refreshBillData } from "@/lib/queries";
 
 export const Route = createFileRoute("/_app/bills/accounts")({ component: Accounts });
 
@@ -60,7 +60,7 @@ function AccountRow({ account }: { account: Account }) {
   const refresh = () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: accountsQuery.queryKey }),
-      queryClient.invalidateQueries({ queryKey: billsQuery.queryKey }),
+      refreshBillData(queryClient),
     ]);
 
   const rename = useMutation({

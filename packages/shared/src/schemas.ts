@@ -69,3 +69,28 @@ export const BillUpdateSchema = z
   .partial()
   .refine((v) => Object.keys(v).length > 0, "Nothing to update");
 export type BillUpdate = z.infer<typeof BillUpdateSchema>;
+
+/** PATCH /api/settings: the parts of settings the app lets you change so far. */
+export const SettingsUpdateSchema = z
+  .strictObject({
+    paydayRule: z.strictObject({
+      kind: z.literal("fixed_day"),
+      day: z.number().int().min(1).max(31),
+      adjust: z.enum(["previous_working_day", "next_working_day"]),
+    }),
+    billWarningDays: z.number().int().min(1).max(14),
+  })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, "Nothing to update");
+export type SettingsUpdate = z.infer<typeof SettingsUpdateSchema>;
+
+/** POST /api/payday/cover: tick (or untick) an account as covered for a pay period. */
+export const PaydayCoverSchema = z.strictObject({
+  accountId: z.uuid(),
+  periodStart: isoDateString,
+  covered: z.boolean(),
+});
+export type PaydayCover = z.infer<typeof PaydayCoverSchema>;
+
+/** POST /api/bill-events/:id/paid: mark a collection you pay yourself as paid (or not). */
+export const BillEventPaidSchema = z.strictObject({ paid: z.boolean() });

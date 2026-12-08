@@ -1,4 +1,4 @@
-import { billIntervalMonths, formatPence } from "@pa/shared";
+import { billIntervalMonths, changePhrase, formatPence } from "@pa/shared";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronRight, Plus } from "lucide-react";
@@ -73,6 +73,13 @@ function Bills() {
           Accounts
         </Link>
       </div>
+      <Link
+        to="/bills/payday"
+        search={{ which: "current" }}
+        className={buttonVariants({ variant: "secondary" })}
+      >
+        Payday plan: what to move where
+      </Link>
 
       {groups.length === 0 && (
         <EmptyState>
@@ -107,6 +114,11 @@ function Bills() {
                     </div>
                     <div className="grid justify-items-end gap-0.5 text-right">
                       <span className="tabular-nums">{formatPence(b.amountPence, b.currency)}</span>
+                      {b.previousAmountPence !== null && (
+                        <Badge variant="outline">
+                          {changePhrase(b.amountPence, b.previousAmountPence, b.currency)}
+                        </Badge>
+                      )}
                       {b.next ? (
                         <span className="text-muted-foreground text-xs">
                           {formatDay(b.next.dueOn, today)}

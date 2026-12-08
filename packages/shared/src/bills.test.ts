@@ -2,9 +2,11 @@ import { describe, expect, test } from "bun:test";
 import {
   type BillSchedule,
   billIntervalMonths,
+  changePhrase,
   collections,
   nextCollectionDate,
   nominalDates,
+  previousAmount,
   upcomingCollections,
 } from "./bills";
 
@@ -194,5 +196,42 @@ describe("upcoming collections", () => {
     expect(collections(monthly(10), HOLIDAYS, "2026-11-11", "2026-12-10")).toEqual([
       { nominalOn: "2026-12-10", dueOn: "2026-12-10" },
     ]);
+  });
+});
+
+describe("changed amounts", () => {
+  const now = new Date("2026-12-08T12:00:00Z");
+  test("flags a recent change with the amount before it", () => {
+    const history = [
+      { amountPence: 1299, changedAt: "2026-11-20T10:00:00Z" },
+      { amountPence: 1099, changedAt: "2026-01-05T10:00:00Z" },
+    ];
+    expect(previousAmount(history, now)).toBe(1099);
+    expect(changePhrase(1299, 1099)).toBe("up from £10.99");
+    expect(changePhrase(900, 1099)).toBe("down from £10.99");
+  });
+
+  test("no flag for a new bill, an old change, or a change back to the same amount", () => {
+    expect(
+      previousAmount([{ amountPence: 1099, changedAt: "2026-12-01T00:00:00Z" }], now),
+    ).toBeNull();
+    expect(
+      previousAmount(
+        [
+          { amountPence: 1299, changedAt: "2026-06-01T00:00:00Z" },
+          { amountPence: 1099, changedAt: "2026-01-01T00:00:00Z" },
+        ],
+        now,
+      ),
+    ).toBeNull();
+    expect(
+      previousAmount(
+        [
+          { amountPence: 1099, changedAt: "2026-12-01T00:00:00Z" },
+          { amountPence: 1099, changedAt: "2026-01-01T00:00:00Z" },
+        ],
+        now,
+      ),
+    ).toBeNull();
   });
 });
