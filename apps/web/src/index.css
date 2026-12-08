@@ -1,13 +1,35 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/geist";
+@import "@fontsource-variable/bricolage-grotesque/opsz.css";
+@import "@fontsource-variable/atkinson-hyperlegible-next/wght.css";
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * "Evening post" (design canvas option D). Plum ink on a lilac-grey ground, a marigold accent,
+ * night-blue panels, and airmail red and blue for the lines between people. Bricolage Grotesque
+ * for headings, Atkinson Hyperlegible Next (a legibility-first face, all weights) for the rest.
+ */
 @theme inline {
-  --font-heading: var(--font-sans);
-  --font-sans: "Geist Variable", sans-serif;
+  --font-heading: "Bricolage Grotesque Variable", system-ui, sans-serif;
+  --font-sans: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
+
+  /* Evening post's own colours. */
+  --color-marigold: var(--marigold);
+  --color-marigold-soft: var(--marigold-soft);
+  --color-night: var(--night);
+  --color-night-foreground: var(--night-foreground);
+  --color-night-muted: var(--night-muted);
+  --color-night-edge: var(--night-edge);
+  --color-airmail-red: var(--airmail-red);
+  --color-airmail-blue: var(--airmail-blue);
+  --color-ring-track: var(--ring-track);
+  --color-circle-inner: var(--circle-inner);
+  --color-circle-close: var(--circle-close);
+  --color-circle-wider: var(--circle-wider);
+  --color-circle-keep: var(--circle-keep);
+
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -48,74 +70,114 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* Text colours are chosen to pass 4.5:1 on their backgrounds, muted text on --muted included. */
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  /* Darker than shadcn's 0.556 so it passes 4.5:1 on --muted too (Stage 17). */
-  --muted-foreground: oklch(0.5 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --background: #f4f2f7;
+  --foreground: #241b35;
+  --card: #ffffff;
+  --card-foreground: #241b35;
+  --popover: #ffffff;
+  --popover-foreground: #241b35;
+  --primary: #241b35;
+  --primary-foreground: #ffffff;
+  --secondary: #ece8f1;
+  --secondary-foreground: #241b35;
+  --muted: #ece8f1;
+  --muted-foreground: #5f5670;
+  --accent: #ece8f1;
+  --accent-foreground: #241b35;
+  --destructive: #9e2330;
+  --border: #e4dfeb;
+  --input: #d6d0e0;
+  --ring: #8a7fb0;
+  --radius: 0.875rem;
+
+  --marigold: #f0a030;
+  --marigold-soft: #fbe6a6;
+  --night: #2e2a5a;
+  --night-foreground: #f4f1fa;
+  --night-muted: #c9c3dd;
+  --night-edge: transparent;
+  --airmail-red: #c42d3a;
+  --airmail-blue: #2d5ba6;
+  --ring-track: #ddd8e6;
+  --circle-inner: #d9622b;
+  --circle-close: #f0a030;
+  --circle-wider: #5e7fcf;
+  --circle-keep: #8e7cc3;
+  /* Resolved here, so .dark's airmail colours (also set on <html>) carry through. */
+  --airmail-stripe: repeating-linear-gradient(
+    135deg,
+    var(--airmail-red) 0 10px,
+    transparent 10px 16px,
+    var(--airmail-blue) 16px 26px,
+    transparent 26px 32px
+  );
+
+  --chart-1: #f0a030;
+  --chart-2: #2e2a5a;
+  --chart-3: #8e7cc3;
+  --chart-4: #d9622b;
+  --chart-5: #5e7fcf;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #241b35;
+  --sidebar-primary: #241b35;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #ece8f1;
+  --sidebar-accent-foreground: #241b35;
+  --sidebar-border: #e4dfeb;
+  --sidebar-ring: #8a7fb0;
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --background: #17132a;
+  --foreground: #eeeaf6;
+  --card: #241e3b;
+  --card-foreground: #eeeaf6;
+  --popover: #241e3b;
+  --popover-foreground: #eeeaf6;
+  --primary: #eeeaf6;
+  --primary-foreground: #17132a;
+  --secondary: #2c2547;
+  --secondary-foreground: #eeeaf6;
+  --muted: #2c2547;
+  --muted-foreground: #aba2c0;
+  --accent: #342c4e;
+  --accent-foreground: #eeeaf6;
+  --destructive: #f29aa2;
+  --border: #342c4e;
+  --input: #463e78;
+  --ring: #8f84c4;
+
+  --night-edge: #463e78;
+  --airmail-red: #e25a65;
+  --airmail-blue: #6e97e8;
+  --ring-track: #3a3256;
+
+  --sidebar: #241e3b;
+  --sidebar-foreground: #eeeaf6;
+  --sidebar-primary: #eeeaf6;
+  --sidebar-primary-foreground: #17132a;
+  --sidebar-accent: #342c4e;
+  --sidebar-accent-foreground: #eeeaf6;
+  --sidebar-border: #342c4e;
+  --sidebar-ring: #8f84c4;
+}
+
+/* The airmail stripe between people in a list: `<ul className="divide-airmail">`. */
+@utility divide-airmail {
+  & > * + * {
+    position: relative;
+  }
+  & > * + *::before {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    top: -2px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--airmail-stripe);
+  }
 }
 
 @layer base {
@@ -127,5 +189,10 @@
   }
   html {
     @apply font-sans;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-heading;
   }
 }

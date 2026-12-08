@@ -34,7 +34,7 @@ export function applyTheme() {
     const forLight = meta.media.includes("light");
     // With a choice made, both tags carry its colour; otherwise each matches its own scheme.
     const darkColour = choice === "system" ? !forLight : dark;
-    meta.content = darkColour ? "#0a0a0a" : "#ffffff";
+    meta.content = darkColour ? "#17132a" : "#f4f2f7";
   }
   for (const l of listeners) l();
 }

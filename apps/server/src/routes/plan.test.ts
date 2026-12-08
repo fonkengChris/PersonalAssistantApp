@@ -15,7 +15,8 @@ type Item = {
   mode: string;
   carried: boolean;
   reason: string;
-  person: { id: string; name: string };
+  dueRatio: number;
+  person: { id: string; name: string; circleRank: number };
 };
 type Occ = {
   key: string;
@@ -132,6 +133,16 @@ describe.skipIf(!url)("weekly plan API", () => {
     expect(w.focusKey).toBe(w.occurrences[0]?.key as string);
     expect(itemFor(w, "Ann")?.reason).toBe("It's been a while");
     expect(itemFor(w, "Eve")?.mode).toBe("text");
+  });
+
+  test("each item carries its due ratio at the slot, and its circle's place for colour", async () => {
+    const w = await week();
+    // Ann: 1.2 of a 7-day rhythm at noon, plus the 7 hours until the 19:00 slot.
+    expect(itemFor(w, "Ann")?.dueRatio).toBeCloseTo(1.2 + 7 / (7 * 24), 2);
+    expect(itemFor(w, "Ben")?.dueRatio).toBeCloseTo(1.0 + 7 / (14 * 24), 2);
+    expect(["Ann", "Ben", "Cat", "Eve"].map((n) => itemFor(w, n)?.person.circleRank)).toEqual([
+      0, 1, 2, 3,
+    ]);
   });
 
   test("opening it again changes nothing", async () => {

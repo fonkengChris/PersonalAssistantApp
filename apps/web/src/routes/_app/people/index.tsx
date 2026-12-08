@@ -1,4 +1,4 @@
-import { DEFAULTS, isAbroadNumber } from "@pa/shared";
+import { DEFAULTS, dueRatio, isAbroadNumber } from "@pa/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight, Contact, Globe, Plus, Search } from "lucide-react";
@@ -8,6 +8,7 @@ import { z } from "zod";
 import { CapacityNote } from "@/components/capacity-card";
 import { Chip } from "@/components/chip";
 import { EmptyState, Page } from "@/components/page";
+import { RingAvatar } from "@/components/ring-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -91,6 +92,8 @@ function People() {
       (!search.abroad || isAbroad(p)) &&
       (!q || p.name.toLowerCase().includes(q) || (p.notes ?? "").toLowerCase().includes(q)),
   );
+  const circleRank = new Map(circles.data.map((c, i) => [c.id, i]));
+  const now = new Date();
   const groups = circles.data
     .map((circle) => ({ circle, rows: shown.filter((p) => p.circleId === circle.id) }))
     .filter((g) => g.rows.length > 0);
@@ -201,24 +204,33 @@ function People() {
       {groups.map(({ circle, rows }) => (
         <section key={circle.id} aria-labelledby={`circle-${circle.id}`} className="grid gap-2">
           <div className="flex items-baseline justify-between px-1">
-            <h2 id={`circle-${circle.id}`} className="font-medium">
+            <h2 id={`circle-${circle.id}`} className="text-lg font-bold">
               {circle.name}
             </h2>
             <span className="text-muted-foreground text-sm">
-              {rows.length} · {describeRhythm(circle.defaultRhythmDays).toLowerCase()}
+              {rows.length}, {describeRhythm(circle.defaultRhythmDays).toLowerCase()}
             </span>
           </div>
           <Card className="py-0">
             <ul className="divide-y">
               {rows.map((p) => {
                 const meta = (
-                  <div className="grid min-w-0 flex-1 gap-0.5">
-                    <span className="truncate font-medium">{p.name}</span>
-                    <span className="text-muted-foreground truncate text-xs">
-                      {describeRhythm(p.rhythmDays)} · {p.mode === "call" ? "call" : "message"}
-                      {!p.phoneE164 && !p.whatsappE164 && " · no number yet"}
-                    </span>
-                  </div>
+                  <>
+                    <RingAvatar
+                      name={p.name}
+                      ratio={dueRatio(new Date(p.clockStartedAt), p.rhythmDays, now)}
+                      circleRank={circleRank.get(p.circleId) ?? 0}
+                      circleName={circle.name}
+                      size="md"
+                    />
+                    <div className="grid min-w-0 flex-1 gap-0.5">
+                      <span className="font-heading truncate font-bold">{p.name}</span>
+                      <span className="text-muted-foreground truncate text-xs">
+                        {describeRhythm(p.rhythmDays)}, by {p.mode === "call" ? "call" : "message"}
+                        {!p.phoneE164 && !p.whatsappE164 && ", no number yet"}
+                      </span>
+                    </div>
+                  </>
                 );
                 const abroad = needsTimeZone(p) ? (
                   <Badge variant="secondary">Time zone?</Badge>
@@ -266,7 +278,7 @@ function People() {
 
       {selected && <div className="h-14" aria-hidden />}
       {selected && (
-        <div className="bg-background/95 fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] border-t p-3 backdrop-blur">
+        <div className="bg-card/95 fixed inset-x-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] mx-auto max-w-lg rounded-3xl border p-2 shadow-lg backdrop-blur">
           <div className="mx-auto flex max-w-lg items-center gap-2">
             <Button
               variant="ghost"

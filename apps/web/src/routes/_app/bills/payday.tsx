@@ -43,7 +43,7 @@ function PaydayPlan() {
         <ChevronLeft className="size-4" aria-hidden /> Bills
       </Link>
 
-      <div className="bg-muted grid grid-cols-2 gap-1 rounded-lg p-1 text-sm" role="tablist">
+      <div className="bg-muted grid grid-cols-2 gap-1 rounded-full p-1 text-sm" role="tablist">
         {(["current", "next"] as const).map((w) => (
           <Link
             key={w}
@@ -51,7 +51,7 @@ function PaydayPlan() {
             search={{ which: w }}
             role="tab"
             aria-selected={which === w}
-            className={`rounded-md px-3 py-1.5 text-center ${which === w ? "bg-background font-medium shadow-sm" : "text-muted-foreground"}`}
+            className={`rounded-full px-3 py-1.5 text-center ${which === w ? "bg-background font-medium shadow-sm" : "text-muted-foreground"}`}
           >
             {w === "current" ? "This pay period" : "Next pay period"}
           </Link>

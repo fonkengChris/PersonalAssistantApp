@@ -11,10 +11,10 @@ export function Page({
   children?: ReactNode;
 }) {
   return (
-    <main className="mx-auto grid max-w-lg gap-4 px-4 pt-6 pb-24">
-      <header className="grid gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {intro && <p className="text-muted-foreground">{intro}</p>}
+    <main className="mx-auto grid max-w-lg gap-5 px-5 pt-8 pb-32">
+      <header className="grid gap-1.5">
+        <h1 className="text-4xl leading-[1.05] font-extrabold tracking-[-0.02em]">{title}</h1>
+        {intro && <p className="text-muted-foreground text-base">{intro}</p>}
       </header>
       {children}
     </main>

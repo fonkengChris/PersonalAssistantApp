@@ -2,18 +2,20 @@ import { lastTimeLine, localToday } from "@pa/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { InferResponseType } from "hono/client";
-import { Check, Globe, MessageCircle, MoreHorizontal, Phone, Repeat } from "lucide-react";
+import { Check, MoreHorizontal, Repeat } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { QuickContact } from "@/components/contact-log";
+import { DaylightStrip } from "@/components/daylight-strip";
 import { EmptyState } from "@/components/page";
+import { RingAvatar } from "@/components/ring-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { api, unwrap } from "@/lib/api";
 import { formatDay, timeIn } from "@/lib/format";
 import { planQuery } from "@/lib/queries";
+import { cn } from "@/lib/utils";
 
 export type WeekPlan = InferResponseType<typeof api.plan.$get, 200>;
 export type PlanOccurrence = WeekPlan["occurrences"][number];
@@ -29,11 +31,16 @@ export function occurrenceLabel(o: PlanOccurrence, today: string): string {
 }
 
 /** Something to talk about: their follow-ups, and the note from last time. */
-function TalkAbout({ context }: { context: PlanItem["context"] }) {
+function TalkAbout({ context, onCard }: { context: PlanItem["context"]; onCard: boolean }) {
   const [first, ...rest] = context.followUps;
   if (!first && !context.lastNote) return null;
   return (
-    <div className="grid gap-0.5 text-xs">
+    <div
+      className={cn(
+        "grid gap-0.5 rounded-[14px_14px_14px_4px] px-3 py-2 text-sm",
+        onCard ? "bg-muted" : "bg-card",
+      )}
+    >
       {first && (
         <span>
           {first.text}
@@ -52,18 +59,24 @@ function TalkAbout({ context }: { context: PlanItem["context"] }) {
 const refreshPlan = (queryClient: ReturnType<typeof useQueryClient>) =>
   queryClient.invalidateQueries({ queryKey: planQuery.queryKey });
 
-/** One person in a slot: who, why, their time, and what to do. */
+/** "Africa/Douala" → "Douala". */
+const placeOf = (timeZone: string) => (timeZone.split("/").pop() ?? timeZone).replace(/_/g, " ");
+
+/** One person in a slot: their ring, who, why, their time, and what to do. */
 export function PlanItemRow({
   item,
   userTimeZone,
   actions,
   onMore,
+  onCard = true,
 }: {
   item: PlanItem;
   userTimeZone: string;
   /** Show call/message and skip (planned items in a slot that hasn't passed). */
   actions: boolean;
   onMore?: () => void;
+  /** Inside a card (This week) rather than straight on the page (Today). */
+  onCard?: boolean;
 }) {
   const queryClient = useQueryClient();
   const skip = useMutation({
@@ -89,46 +102,58 @@ export function PlanItemRow({
 
   const done = item.status === "done";
   const away = item.person.timeZone !== userTimeZone;
-  const ModeIcon = item.mode === "call" ? Phone : MessageCircle;
 
   return (
-    <li className={`flex items-start gap-3 px-4 py-3 ${done ? "opacity-60" : ""}`}>
-      <ModeIcon
-        className="text-muted-foreground mt-1 size-4 shrink-0"
-        aria-label={item.mode === "call" ? "Call" : "Message"}
+    <li className={cn("flex", onCard ? "gap-3 p-4" : "gap-4 py-5", done && "opacity-60")}>
+      <RingAvatar
+        name={item.person.name}
+        ratio={done ? 0 : item.dueRatio}
+        circleRank={item.person.circleRank}
+        circleName={item.person.circleName}
+        size={onCard ? "md" : "lg"}
       />
-      <div className="grid min-w-0 flex-1 gap-0.5">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <Link
-            to="/people/$personId"
-            params={{ personId: item.person.id }}
-            className={`font-medium ${done ? "line-through" : ""}`}
-          >
-            {item.person.name}
-          </Link>
-          {away && (
-            <Badge variant="outline" title={item.person.timeZone}>
-              <Globe aria-hidden /> {timeIn(item.person.timeZone)} there
-            </Badge>
-          )}
-          {item.carried && <Badge variant="secondary">from earlier</Badge>}
-          {item.retry && <Badge variant="secondary">trying again</Badge>}
-          {done && (
-            <span className="text-muted-foreground inline-flex items-center gap-1 text-xs">
-              <Check className="size-3.5" aria-hidden /> done
-            </span>
+      <div className="grid min-w-0 flex-1 content-start gap-2 pt-1">
+        <div className="grid">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+            <Link
+              to="/people/$personId"
+              params={{ personId: item.person.id }}
+              className={cn("font-heading text-xl font-bold", done && "line-through")}
+            >
+              {item.person.name}
+            </Link>
+            {away && (
+              <span className="text-muted-foreground text-sm" title={item.person.timeZone}>
+                {timeIn(item.person.timeZone)} in {placeOf(item.person.timeZone)}
+              </span>
+            )}
+          </div>
+          <span className="text-muted-foreground text-sm">{item.reason}</span>
+          {(item.carried || item.retry || done || item.mode === "text") && (
+            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+              {item.mode === "text" && <Badge variant="outline">a message</Badge>}
+              {item.carried && <Badge variant="secondary">from earlier</Badge>}
+              {item.retry && <Badge variant="secondary">trying again</Badge>}
+              {done && (
+                <span className="text-muted-foreground inline-flex items-center gap-1 text-xs">
+                  <Check className="size-3.5" aria-hidden /> done
+                </span>
+              )}
+            </div>
           )}
         </div>
-        <span className="text-muted-foreground text-xs">
-          {item.person.circleName} · {item.reason}
-        </span>
-        {item.status === "planned" && <TalkAbout context={item.context} />}
+        {item.status === "planned" && <TalkAbout context={item.context} onCard={onCard} />}
         {actions && item.status === "planned" && (
-          <div className="mt-2 flex flex-wrap gap-2">
-            <QuickContact person={item.person} mode={item.mode} />
+          <div className="flex flex-wrap items-center gap-1.5">
+            <QuickContact
+              person={item.person}
+              mode={item.mode}
+              named={!onCard}
+              className={cn("h-11 rounded-full font-bold", onCard ? "px-4" : "px-5")}
+            />
             <Button
-              size="sm"
               variant="ghost"
+              className={cn("text-muted-foreground h-11 rounded-full", onCard ? "px-2" : "px-3")}
               disabled={skip.isPending}
               onClick={() => skip.mutate()}
             >
@@ -136,8 +161,8 @@ export function PlanItemRow({
             </Button>
             {onMore && (
               <Button
-                size="sm"
                 variant="ghost"
+                className="size-11 rounded-full"
                 onClick={onMore}
                 aria-label={`More for ${item.person.name}`}
               >
@@ -212,25 +237,31 @@ export function TodayPeople() {
   return (
     <>
       {w.shortfall && <ShortfallNote />}
-      <Card className="gap-0 pb-0">
-        <CardHeader className="pb-3">
-          <CardTitle>{label}</CardTitle>
-          <CardDescription>
-            {visible.length === 0
-              ? "Nobody's due for this slot. Enjoy the time, or see the ideas below."
-              : open.length === 0
-                ? "All done for this slot. Lovely."
-                : `${open.length === 1 ? "One person" : `${open.length} people`} to get in touch with.`}
-          </CardDescription>
-        </CardHeader>
+      <DaylightStrip
+        people={visible.map((i) => i.person)}
+        userTimeZone={w.timeZone}
+        at={focus.state === "now" ? "now" : new Date(focus.start)}
+      />
+
+      <section aria-labelledby="slot-heading" className="grid gap-1">
+        <h2 id="slot-heading" className="text-xl font-bold">
+          {label}
+        </h2>
+        <p className="text-muted-foreground text-sm">
+          {visible.length === 0
+            ? "Nobody's due for this slot. Enjoy the time, or see the ideas below."
+            : open.length === 0
+              ? "All done for this slot. Lovely."
+              : `${open.length === 1 ? "One person" : `${open.length} people`} to get in touch with.`}
+        </p>
         {visible.length > 0 && (
-          <ul className="divide-y border-t">
+          <ul className="divide-airmail">
             {visible.map((i) => (
-              <PlanItemRow key={i.id} item={i} userTimeZone={w.timeZone} actions />
+              <PlanItemRow key={i.id} item={i} userTimeZone={w.timeZone} actions onCard={false} />
             ))}
           </ul>
         )}
-        <CardContent className="flex flex-wrap justify-between gap-2 border-t py-3">
+        <div className="flex flex-wrap justify-between gap-2">
           <Link to="/week" className={buttonVariants({ variant: "ghost", size: "sm" })}>
             See the whole week
           </Link>
@@ -244,36 +275,45 @@ export function TodayPeople() {
               Skip the whole slot
             </Button>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </section>
 
       {w.bonus.length > 0 && (
-        <Card className="gap-0 pb-0">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">If you have a few more minutes</CardTitle>
-            <CardDescription>Optional extras. No pressure at all.</CardDescription>
-          </CardHeader>
-          <ul className="divide-y border-t">
+        <section aria-labelledby="bonus-heading" className="bg-card grid gap-1 rounded-3xl p-5">
+          <h2 id="bonus-heading" className="text-lg font-bold">
+            If you have a few more minutes
+          </h2>
+          <p className="text-muted-foreground text-sm">Optional extras. No pressure at all.</p>
+          <ul className="mt-2 divide-y">
             {w.bonus.map((b) => (
-              <li key={b.person.id} className="flex items-center gap-3 px-4 py-3">
+              <li key={b.person.id} className="flex items-center gap-3 py-3">
+                <RingAvatar
+                  name={b.person.name}
+                  ratio={b.dueRatio}
+                  circleRank={b.person.circleRank}
+                  circleName={b.person.circleName}
+                  size="md"
+                />
                 <div className="grid min-w-0 flex-1">
                   <Link
                     to="/people/$personId"
                     params={{ personId: b.person.id }}
-                    className="font-medium"
+                    className="font-heading font-bold"
                   >
                     {b.person.name}
                   </Link>
-                  <span className="text-muted-foreground text-xs">
-                    {b.person.circleName} · {b.reason}
-                  </span>
-                  <TalkAbout context={b.context} />
+                  <span className="text-muted-foreground text-xs">{b.reason}</span>
+                  <TalkAbout context={b.context} onCard />
                 </div>
-                <QuickContact person={b.person} mode={b.mode} />
+                <QuickContact
+                  person={b.person}
+                  mode={b.mode}
+                  className="h-11 rounded-full px-4 font-bold"
+                />
               </li>
             ))}
           </ul>
-        </Card>
+        </section>
       )}
     </>
   );

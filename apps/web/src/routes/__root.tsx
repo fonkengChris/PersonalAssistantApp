@@ -13,7 +13,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
   ),
   notFoundComponent: () => (
     <main className="mx-auto max-w-md p-6">
-      <h1 className="text-xl font-semibold">We couldn't find that page</h1>
+      <h1 className="text-3xl font-extrabold tracking-[-0.02em]">We couldn't find that page</h1>
       <p className="text-muted-foreground mt-2">It may have moved. Try the tabs below.</p>
     </main>
   ),

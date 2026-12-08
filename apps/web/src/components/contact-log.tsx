@@ -22,6 +22,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { Textarea } from "@/components/ui/textarea";
 import { api, unwrap } from "@/lib/api";
 import { followUpsQuery } from "@/lib/queries";
+import { cn } from "@/lib/utils";
 
 type Person = { id: string; name: string; phoneE164: string | null; whatsappE164: string | null };
 
@@ -90,7 +91,7 @@ export function useContactLogger(person: Person) {
 export function ContactActions({ person }: { person: Person }) {
   const { start, sheet } = useContactLogger(person);
 
-  const outgoing = "flex-col h-auto gap-1 py-3";
+  const outgoing = "flex-col h-auto gap-1 rounded-3xl py-3";
   return (
     <>
       {person.phoneE164 || person.whatsappE164 ? (
@@ -98,7 +99,7 @@ export function ContactActions({ person }: { person: Person }) {
           {person.phoneE164 && (
             <a
               href={`tel:${person.phoneE164}`}
-              className={buttonVariants({ className: outgoing })}
+              className={cn(buttonVariants(), outgoing)}
               onClick={() => start({ type: "call", channel: "phone", direction: "out" }, true)}
             >
               <Phone aria-hidden /> Call
@@ -107,7 +108,7 @@ export function ContactActions({ person }: { person: Person }) {
           {person.phoneE164 && (
             <a
               href={`sms:${person.phoneE164}`}
-              className={buttonVariants({ variant: "outline", className: outgoing })}
+              className={cn(buttonVariants({ variant: "outline" }), outgoing)}
               onClick={() => start({ type: "text", channel: "sms", direction: "out" }, true)}
             >
               <MessageSquare aria-hidden /> Message
@@ -118,7 +119,7 @@ export function ContactActions({ person }: { person: Person }) {
               href={whatsappLink(person.whatsappE164)}
               target="_blank"
               rel="noreferrer"
-              className={buttonVariants({ variant: "outline", className: outgoing })}
+              className={cn(buttonVariants({ variant: "outline" }), outgoing)}
               onClick={() => start({ type: "text", channel: "whatsapp", direction: "out" }, true)}
             >
               <MessageCircle aria-hidden /> WhatsApp
@@ -164,7 +165,18 @@ export function ContactActions({ person }: { person: Person }) {
  * One compact button for a planned call or message (WhatsApp when that's their number), plus
  * the logging sheet. Used on Today and This week.
  */
-export function QuickContact({ person, mode }: { person: Person; mode: "call" | "text" }) {
+export function QuickContact({
+  person,
+  mode,
+  named = false,
+  className,
+}: {
+  person: Person;
+  mode: "call" | "text";
+  /** "Call Mum" rather than "Call". */
+  named?: boolean;
+  className?: string;
+}) {
   const { start, sheet } = useContactLogger(person);
   const phone = person.phoneE164;
   const wa = person.whatsappE164;
@@ -189,15 +201,16 @@ export function QuickContact({ person, mode }: { person: Person; mode: "call" | 
           href={link.href}
           target={link.channel === "whatsapp" ? "_blank" : undefined}
           rel="noreferrer"
-          className={buttonVariants({ size: "sm" })}
+          className={cn(buttonVariants({ size: "sm" }), className)}
           onClick={() => start(preset(link.channel), true)}
         >
-          <Icon aria-hidden /> {link.label}
+          <Icon aria-hidden /> {named ? `${link.label} ${person.name.split(" ")[0]}` : link.label}
         </a>
       ) : (
         <Button
           size="sm"
           variant="outline"
+          className={className}
           onClick={() => start(preset(mode === "call" ? "phone" : "sms"), false)}
         >
           Log it

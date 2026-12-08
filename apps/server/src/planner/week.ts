@@ -132,6 +132,12 @@ async function loadContext(scoped: Scoped, now: Date) {
 
   const weight = new Map(circleRows.map((c) => [c.id, c.closenessWeight]));
   const circleName = new Map(circleRows.map((c) => [c.id, c.name]));
+  /** Each circle's place in the user's order (0 = closest): picks its colour in the app. */
+  const circleRank = new Map(
+    [...circleRows]
+      .sort((a, b) => a.sortOrder - b.sortOrder || b.closenessWeight - a.closenessWeight)
+      .map((c, i) => [c.id, i]),
+  );
   // "Missed call from them": their call is the latest thing between you, unanswered.
   const missed = new Set(
     lastContacts
@@ -213,6 +219,7 @@ async function loadContext(scoped: Scoped, now: Date) {
     rows,
     byId: new Map(rows.map((p) => [p.id, p])),
     circleName,
+    circleRank,
     planner,
     occurrences,
     planOccurrences,
@@ -693,10 +700,13 @@ export async function weekView(scoped: Scoped, now: Date) {
         slotDay: o.occursOn,
       }),
       context: contextFor(ctx, p.id, o.occursOn),
+      /** How far round their clock is at the slot (1 = due), for the ring on Today. */
+      dueRatio: Math.round(ratio * 100) / 100,
       person: {
         id: p.id,
         name: p.name,
         circleName: ctx.circleName.get(p.circleId) ?? "",
+        circleRank: ctx.circleRank.get(p.circleId) ?? 0,
         phoneE164: p.phoneE164,
         whatsappE164: p.whatsappE164,
         timeZone: p.timeZone,
@@ -737,11 +747,13 @@ export async function weekView(scoped: Scoped, now: Date) {
       id: string;
       name: string;
       circleName: string;
+      circleRank: number;
       timeZone: string;
       phoneE164: string | null;
       whatsappE164: string | null;
     };
     mode: ContactMode;
+    dueRatio: number;
     reason: string;
     context: ReturnType<typeof contextFor>;
   }[] = [];
@@ -768,11 +780,13 @@ export async function weekView(scoped: Scoped, now: Date) {
             id: p.id,
             name: p.name,
             circleName: ctx.circleName.get(p.circleId) ?? "",
+            circleRank: ctx.circleRank.get(p.circleId) ?? 0,
             timeZone: p.timeZone,
             phoneE164: p.phoneE164,
             whatsappE164: p.whatsappE164,
           },
           mode: it.mode,
+          dueRatio: Math.round(dueRatio(p.clockStartedAt, p.rhythmDays, now) * 100) / 100,
           reason: reasonFor(
             p,
             boostsFor(pp, ctx.today),
