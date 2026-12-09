@@ -29,7 +29,7 @@ describe.skipIf(!url)("to-do reminders", () => {
     auth: createAuth(db, {
       BETTER_AUTH_SECRET: "test-secret-test-secret-test-secret-123",
       BETTER_AUTH_URL: ORIGIN,
-      SIGNUP_ALLOWLIST: [],
+      SIGNUP: "open",
     }),
     clock: () => now,
   });

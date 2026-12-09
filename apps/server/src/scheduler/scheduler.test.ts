@@ -4,6 +4,7 @@ import { syncBillEvents } from "../bills/sync";
 import { createDb } from "../db/client";
 import { provisionUser } from "../db/provision";
 import {
+  account,
   bankAccounts,
   billAmountChanges,
   billEvents,
@@ -148,6 +149,10 @@ describe.skipIf(!url)("scheduler", () => {
     await db
       .insert(user)
       .values({ id: USER, name: "Sam", email: "sam@example.com", emailVerified: true });
+    // A sign-in method: the scheduler skips accounts that haven't set one up yet.
+    await db
+      .insert(account)
+      .values({ id: "acc-sam", userId: USER, accountId: USER, providerId: "credential" });
     await provisionUser(db, USER);
     const [acc] = await scoped.insert(bankAccounts, { name: "Joint account" });
     accountId = acc?.id ?? "";

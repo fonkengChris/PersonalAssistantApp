@@ -38,7 +38,8 @@ Better Auth handles accounts (email + password, and passkeys) at `/api/auth`. Ev
 - Set `BETTER_AUTH_SECRET` in `.env` (`openssl rand -base64 32`).
 - Open http://localhost:5173 (not :3000): the browser origin must match `BETTER_AUTH_URL` for cookies and passkeys.
 - Passkeys need `localhost` or HTTPS, so a phone on your LAN over plain http can't use them in development.
-- In production, set `SIGNUP_ALLOWLIST` to your email so nobody else can create an account.
+- **Sign-up is closed** (`SIGNUP=closed`, the default; tests and e2e use `open`). Make yourself an admin with `bun run admin:make you@example.com "Your Name"`: it promotes an existing account, or creates one and prints a one-time link to choose the password. Nothing in the app can grant admin.
+- **Users** (My account → Users, `/users`, admins only): add someone by name and email. They get a welcome link (valid a week, once) to choose their own password; it's emailed and also shown to you to copy, since until Stage 18 Resend only delivers to your own address. A new link can be made only while they haven't set a password, so an admin can't take over an account. Admins can switch an account off (signs them out, stops their reminders) or delete it, and see names, emails and status only, never anyone's data. Impersonation, setting passwords and changing roles are not allowed.
 - **My account** (Settings → My account, `/account`): change your password (optionally signing out your other devices), add or remove passkeys, sign out.
 - **Forgot your password?** on the sign-in screen emails a one-time link (valid for an hour) to `/reset-password`; using it signs out every device. It needs `RESEND_API_KEY`; until your own domain is set up (Stage 18), Resend's test sender only delivers to your Resend account's address. With email off in development, the link is printed in the server log instead. Rate limited to 5 requests an hour per address, and the answer is the same whether or not the account exists.
 - After upgrading Better Auth or adding a plugin, run `bun run --filter @pa/server auth:tables` and compare with `apps/server/src/db/schema/auth.ts`.
@@ -133,9 +134,8 @@ First-time setup:
 2. Render dashboard: **New > Blueprint**, pick the repo. It creates `pa-app` and `pa-db`.
 3. When asked, set:
    - `BETTER_AUTH_URL`: the service's URL, e.g. `https://pa-app.onrender.com` (you'll see it after creation; set it and redeploy if needed).
-   - `SIGNUP_ALLOWLIST`: your email.
    - `SENTRY_DSN` / `VITE_SENTRY_DSN`: from two Sentry projects (Bun and React), or leave empty.
-4. Open the URL on your phone, create your account, sign in.
+4. In `pa-app` → **Shell**, run `bun apps/server/src/scripts/admin-make.ts you@example.com "Your Name"` and open the link it prints to choose your password. Then sign in on your phone.
 
 To test the production image locally: `docker build -t pa-app .` (it expects a Postgres it can reach over TCP).
 

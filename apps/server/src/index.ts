@@ -30,7 +30,8 @@ const pusher = push && createPusher(push);
 const mail = emailConfig(env);
 if (!mail) console.warn("Email is off: set RESEND_API_KEY for the weekly digest.");
 const mailer = mail ? createMailer(mail) : null;
-const auth = createAuth(db, env, { sendEmail: mailer ? (m) => mailer.send(m) : null });
+const sendEmail = mailer ? (m: Parameters<typeof mailer.send>[0]) => mailer.send(m) : null;
+const auth = createAuth(db, env, { sendEmail });
 const digest = mailer
   ? { mailer, appUrl: env.BETTER_AUTH_URL, secret: env.BETTER_AUTH_SECRET }
   : null;
@@ -39,6 +40,7 @@ const app = createApp({
   auth,
   pusher,
   email: { digest, secret: env.BETTER_AUTH_SECRET },
+  sendEmail,
   production: env.NODE_ENV === "production",
 });
 if (env.WEB_DIST_DIR) serveWebApp(app, env.WEB_DIST_DIR);

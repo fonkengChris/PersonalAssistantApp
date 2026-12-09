@@ -38,7 +38,7 @@ export default defineConfig({
       DATABASE_URL,
       BETTER_AUTH_URL: ORIGIN,
       BETTER_AUTH_SECRET: "e2e-secret-e2e-secret-e2e-secret-123",
-      SIGNUP_ALLOWLIST: "",
+      SIGNUP: "open",
       SCHEDULER: "off",
       WEB_DIST_DIR: "apps/web/dist",
       VAPID_PUBLIC_KEY: "",

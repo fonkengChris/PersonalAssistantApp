@@ -15,7 +15,7 @@ describe.skipIf(!url)("auth and user scoping", () => {
   const env = {
     BETTER_AUTH_SECRET: "test-secret-test-secret-test-secret-123",
     BETTER_AUTH_URL: ORIGIN,
-    SIGNUP_ALLOWLIST: [] as string[],
+    SIGNUP: "open" as const,
   };
   const app = createApp({ db, auth: createAuth(db, env) });
 
@@ -164,18 +164,5 @@ describe.skipIf(!url)("auth and user scoping", () => {
       body: JSON.stringify({ email: "alice@example.com", password: "not the password" }),
     });
     expect(res.status).toBe(401);
-  });
-
-  test("the sign-up allowlist blocks other emails", async () => {
-    const strict = createApp({
-      db,
-      auth: createAuth(db, { ...env, SIGNUP_ALLOWLIST: ["owner@example.com"] }),
-    });
-    const res = await strict.request("/api/auth/sign-up/email", {
-      method: "POST",
-      headers: { origin: ORIGIN, "content-type": "application/json" },
-      body: JSON.stringify({ name: "Eve", email: "eve@example.com", password: PASSWORD }),
-    });
-    expect(res.status).toBe(403);
   });
 });

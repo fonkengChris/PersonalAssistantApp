@@ -18,7 +18,7 @@ describe.skipIf(!url)("security", () => {
   const auth = createAuth(db, {
     BETTER_AUTH_SECRET: "test-secret-test-secret-test-secret-123",
     BETTER_AUTH_URL: ORIGIN,
-    SIGNUP_ALLOWLIST: [],
+    SIGNUP: "open",
   });
   const app = createApp({ db, auth, clock: () => now });
   const send = (
@@ -207,7 +207,10 @@ describe.skipIf(!url)("security", () => {
 
   test("every route with an id is covered by the sweep", () => {
     const withId = new Set(
-      app.routes.filter((r) => r.path.includes(":id")).map((r) => `${r.method} ${r.path}`),
+      app.routes
+        // Admin routes act on accounts, not user data; admin.test.ts covers them (403 for others).
+        .filter((r) => r.path.includes(":id") && !r.path.startsWith("/api/admin/"))
+        .map((r) => `${r.method} ${r.path}`),
     );
     expect([...withId].sort()).toEqual(Object.keys(SWEEP).sort());
   });

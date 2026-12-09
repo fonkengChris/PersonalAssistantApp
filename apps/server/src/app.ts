@@ -7,9 +7,11 @@ import type { Auth } from "./auth";
 import type { Db } from "./db/client";
 import { userSettings } from "./db/schema";
 import { forUser } from "./db/scoped";
+import type { EmailMessage } from "./email/mailer";
 import type { AppEnv } from "./http";
 import type { Pusher } from "./push";
 import { accountRoutes } from "./routes/accounts";
+import { adminRoutes } from "./routes/admin";
 import { billRoutes } from "./routes/bills";
 import { circleRoutes } from "./routes/circles";
 import { contactRoutes } from "./routes/contacts";
@@ -32,6 +34,7 @@ export function createApp({
   clock = () => new Date(),
   pusher = null,
   email = null,
+  sendEmail = null,
   production = false,
 }: {
   db: Db;
@@ -40,6 +43,8 @@ export function createApp({
   pusher?: Pusher | null;
   /** The weekly email and unsubscribe links; null leaves email off. */
   email?: EmailDeps | null;
+  /** Account emails (an admin's welcome links); null when email is off. */
+  sendEmail?: ((message: EmailMessage) => Promise<unknown>) | null;
   /** Source of "now"; tests pass a fixed one. */
   clock?: () => Date;
   /** Production: plain-HTTP requests are redirected to HTTPS. */
@@ -53,7 +58,7 @@ export function createApp({
     const session = await auth.api.getSession({ headers: c.req.raw.headers });
     if (!session) return c.json({ error: "Please sign in." }, 401);
     const { id, name, email } = session.user;
-    c.set("user", { id, name, email });
+    c.set("user", { id, name, email, role: session.user.role === "admin" ? "admin" : "user" });
     c.set("scoped", forUser(db, id));
     c.set("now", clock());
     c.set("pusher", pusher);
@@ -82,6 +87,7 @@ export function createApp({
     .route("/push", pushRoutes)
     .route("/payday", paydayRoutes)
     .route("/settings", settingsRoutes)
+    .route("/admin", adminRoutes({ auth, sendEmail }))
     .route("/email", emailRoutes(email))
     /** Whether reminders are being checked on time (rule 5: surface missed runs). */
     .get("/scheduler", async (c) => c.json(await schedulerHealth(db, c.var.now)));
@@ -90,6 +96,8 @@ export function createApp({
   const api = new Hono()
     .get("/health", (c) => c.json({ ok: true }))
     .get("/hello", (c) => c.json<HelloResponse>({ message: `Hello from the ${APP_NAME} server` }))
+    /** Whether the sign-in page offers "Create account" (SIGNUP=open). */
+    .get("/config", (c) => c.json({ signupOpen: !auth.options.emailAndPassword.disableSignUp }))
     .on(["GET", "POST"], "/auth/*", (c) => auth.handler(c.req.raw))
     .route("/email", publicEmailRoutes(db, email))
     // Tasker / MacroDroid: a per-user token instead of a session (Stage 16).

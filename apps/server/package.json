@@ -18,7 +18,8 @@
     "db:studio": "bun --env-file=../../.env run drizzle-kit studio",
     "db:holidays": "bun --env-file=../../.env src/bank-holidays.ts",
     "push:keys": "bun src/push.ts",
-    "auth:tables": "bun --env-file=../../.env src/scripts/auth-tables.ts"
+    "auth:tables": "bun --env-file=../../.env src/scripts/auth-tables.ts",
+    "admin:make": "bun --env-file=../../.env src/scripts/admin-make.ts"
   },
   "dependencies": {
     "@better-auth/passkey": "1.7.30",

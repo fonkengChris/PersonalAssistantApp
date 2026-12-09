@@ -30,8 +30,8 @@ services:
         generateValue: true
       - key: BETTER_AUTH_URL # e.g. https://pa-app.onrender.com, or your own domain later
         sync: false
-      - key: SIGNUP_ALLOWLIST # your email; nobody else can create an account
-        sync: false
+      - key: SIGNUP # closed: nobody signs themselves up; an admin adds people (bun run admin:make)
+        value: closed
       - key: SENTRY_DSN # server project DSN (optional)
         sync: false
       - key: VITE_SENTRY_DSN # web project DSN (optional), baked into the build

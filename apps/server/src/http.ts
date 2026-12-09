@@ -6,7 +6,7 @@ import type { Pusher } from "./push";
 
 export type AppEnv = {
   Variables: {
-    user: { id: string; name: string; email: string };
+    user: { id: string; name: string; email: string; role: "admin" | "user" };
     /** Data access for the signed-in user only (rule 4). */
     scoped: Scoped;
     /** The current instant for this request (injectable so tests can fix the clock). */

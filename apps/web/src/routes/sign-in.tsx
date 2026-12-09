@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { z } from "zod";
@@ -7,7 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
-import { sessionQuery } from "@/lib/queries";
+import { configQuery, sessionQuery } from "@/lib/queries";
 
 export const Route = createFileRoute("/sign-in")({
   validateSearch: z.object({ redirect: z.string().optional() }),
@@ -31,6 +31,8 @@ function SignIn() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [resetSent, setResetSent] = useState(false);
+  // Sign-up is usually closed: an admin adds people from My account → Users.
+  const signupOpen = useQuery(configQuery).data?.signupOpen ?? false;
   const passkeysSupported = typeof window !== "undefined" && "PublicKeyCredential" in window;
 
   async function signedIn() {
@@ -168,16 +170,18 @@ function SignIn() {
               Sign in with a passkey
             </Button>
           )}
-          <Button
-            variant="link"
-            onClick={() => switchTo(mode === "sign-in" ? "sign-up" : "sign-in")}
-          >
-            {mode === "sign-in"
-              ? "New here? Create an account"
-              : mode === "sign-up"
-                ? "Already have an account? Sign in"
-                : "Back to sign in"}
-          </Button>
+          {(mode !== "sign-in" || signupOpen) && (
+            <Button
+              variant="link"
+              onClick={() => switchTo(mode === "sign-in" ? "sign-up" : "sign-in")}
+            >
+              {mode === "sign-in"
+                ? "New here? Create an account"
+                : mode === "sign-up"
+                  ? "Already have an account? Sign in"
+                  : "Back to sign in"}
+            </Button>
+          )}
         </CardContent>
       </Card>
     </main>

@@ -9,6 +9,19 @@ export const sessionQuery = queryOptions({
   staleTime: 5 * 60 * 1000,
 });
 
+/** Public server settings (whether sign-up is open). */
+export const configQuery = queryOptions({
+  queryKey: ["config"],
+  queryFn: async () => unwrap(await api.config.$get()),
+  staleTime: Number.POSITIVE_INFINITY,
+});
+
+/** Accounts on this server; admins only. */
+export const adminUsersQuery = queryOptions({
+  queryKey: ["admin", "users"],
+  queryFn: async () => unwrap(await api.admin.users.$get()),
+});
+
 export const meQuery = queryOptions({
   queryKey: ["me"],
   queryFn: async () => unwrap(await api.me.$get()),

@@ -27,7 +27,7 @@ describe.skipIf(!url)("circles API", () => {
     auth: createAuth(db, {
       BETTER_AUTH_SECRET: "test-secret-test-secret-test-secret-123",
       BETTER_AUTH_URL: ORIGIN,
-      SIGNUP_ALLOWLIST: [],
+      SIGNUP: "open",
     }),
     clock: () => new Date("2026-12-08T12:00:00Z"),
   });

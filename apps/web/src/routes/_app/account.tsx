@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ChevronLeft, KeyRound, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, KeyRound, Trash2, Users } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { Page } from "@/components/page";
@@ -42,6 +42,20 @@ function Account() {
           <CardDescription>{session.user.email}</CardDescription>
         </CardHeader>
       </Card>
+
+      {session.user.role === "admin" && (
+        <Link
+          to="/users"
+          className="bg-card hover:bg-muted/50 flex items-center gap-3 rounded-xl border px-4 py-3"
+        >
+          <Users className="text-muted-foreground size-6 shrink-0" aria-hidden />
+          <span className="grid min-w-0 flex-1">
+            <span className="font-medium">Users</span>
+            <span className="text-muted-foreground text-sm">Add people, switch accounts off</span>
+          </span>
+          <ChevronRight className="text-muted-foreground size-4" aria-hidden />
+        </Link>
+      )}
 
       <ChangePasswordCard />
       <PasskeysCard />

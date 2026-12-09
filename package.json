@@ -19,6 +19,7 @@
     "db:seed": "bun run --filter '@pa/server' db:seed",
     "db:studio": "bun run --filter '@pa/server' db:studio",
     "db:holidays": "bun run --filter '@pa/server' db:holidays",
+    "admin:make": "bun run --cwd apps/server admin:make",
     "push:keys": "bun run --filter '@pa/server' push:keys",
     "e2e": "playwright test",
     "backup": "scripts/backup.sh",

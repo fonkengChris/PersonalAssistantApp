@@ -243,7 +243,7 @@ Bills come before people: they are simpler, the stakes (money) are higher, and t
 **Objective:** the app runs on the internet, always on, backed up and watched.
 
 - Decide the domain first: passkeys and push subscriptions are tied to it, so they're created again on the live site.
-- Render Blueprint from `render.yaml` (paid web service + Render Postgres 19, Frankfurt); set `BETTER_AUTH_URL`, `SIGNUP_ALLOWLIST`, Sentry DSNs, VAPID keys, Resend key.
+- Render Blueprint from `render.yaml` (paid web service + Render Postgres 19, Frankfurt); set `BETTER_AUTH_URL`, Sentry DSNs, VAPID keys, Resend key.
 - Custom domain with HTTPS; Resend sending domain with SPF/DKIM/DMARC.
 - Auto-deploy `main` after CI passes; migrations in the pre-deploy command.
 - Backups: check Render's, and run the Stage 17 backup script nightly to R2/B2 (a Render cron job); test a restore from it.
@@ -273,6 +273,16 @@ Bills come before people: they are simpler, the stakes (money) are higher, and t
 - Reminder lead per to-do (at the time up to the day before), default 15 minutes, set in Settings. Sent by the 5-minute tick, exactly once, regardless of quiet hours.
 
 **Done when:** a to-do added for 20 minutes' time with "15 minutes before" pings the phone once, at the first tick after its reminder time.
+
+### Extra: Admin and invited users · S (added December 2026)
+
+**Objective:** add other people's accounts without editing an environment variable each time.
+
+- Better Auth's admin plugin with a narrowed role (create, list, switch off, delete; no impersonation, setting passwords or changing roles). `SIGNUP=closed` replaces `SIGNUP_ALLOWLIST`.
+- `bun run admin:make` grants admin (the only way). My account → Users adds someone and gives a one-time welcome link (a week), emailed and shown to copy; a new link only until they've set a password.
+- The scheduler skips switched-off accounts and invites not yet taken up.
+
+**Done when:** you invite a second email from Users on the phone, open the link in another browser, choose a password and sign in to an empty account; then switch it off and it's signed out.
 
 ---
 
@@ -306,3 +316,4 @@ Bills come before people: they are simpler, the stakes (money) are higher, and t
 - [ ] Stage 18: Go live on Render
 - [ ] Stage 19: One month of real use
 - [ ] Extra: To-dos (built and tested; tick off after the on-phone check)
+- [ ] Extra: Admin and invited users (built and tested; tick off after the on-phone check)

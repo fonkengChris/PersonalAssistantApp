@@ -11,16 +11,21 @@ import { authClient } from "@/lib/auth-client";
 const MIN_PASSWORD = 12;
 
 /**
- * Where the reset email's link lands (via /api/auth/reset-password/<token>, which adds the
+ * Where the reset email's link lands (and an admin's welcome link, with `welcome=1`) (via /api/auth/reset-password/<token>, which adds the
  * token, or an error when the link is used or out of date).
  */
 export const Route = createFileRoute("/reset-password")({
-  validateSearch: z.object({ token: z.string().optional(), error: z.string().optional() }),
+  validateSearch: z.object({
+    token: z.string().optional(),
+    error: z.string().optional(),
+    welcome: z.coerce.string().optional(),
+  }),
   component: ResetPassword,
 });
 
 function ResetPassword() {
-  const { token, error: linkError } = Route.useSearch();
+  const { token, error: linkError, welcome: welcomeFlag } = Route.useSearch();
+  const welcome = welcomeFlag === "1";
   const navigate = useNavigate();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -44,7 +49,11 @@ function ResetPassword() {
           : (error.message ?? "That didn't work. Please try again."),
       );
     }
-    toast.success("Password changed. Sign in with your new one.");
+    toast.success(
+      welcome
+        ? "You're all set. Sign in with your new password."
+        : "Password changed. Sign in with your new one.",
+    );
     await navigate({ to: "/sign-in", search: {} });
   }
 
@@ -54,11 +63,15 @@ function ResetPassword() {
     <main className="flex min-h-dvh items-center justify-center p-4">
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <CardTitle className="text-2xl">Choose a new password</CardTitle>
+          <CardTitle className="text-2xl">
+            {welcome ? "Welcome! Choose your password" : "Choose a new password"}
+          </CardTitle>
           <CardDescription>
-            {usable
-              ? "Every device you're signed in on will be signed out."
-              : "This link has been used or is out of date."}
+            {!usable
+              ? "This link has been used or is out of date."
+              : welcome
+                ? "You'll use it with your email to sign in. You can add a passkey afterwards."
+                : "Every device you're signed in on will be signed out."}
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">
@@ -94,13 +107,14 @@ function ResetPassword() {
                 </p>
               )}
               <Button type="submit" size="lg" disabled={busy}>
-                Save new password
+                {welcome ? "Save my password" : "Save new password"}
               </Button>
             </form>
           ) : (
             <p className="text-sm">
-              Reset links work once, within an hour. On the sign-in screen, tap "Forgot your
-              password?" for a new one.
+              {welcome
+                ? "Welcome links work once, within a week. Ask whoever invited you for a new one."
+                : 'Reset links work once, within an hour. On the sign-in screen, tap "Forgot your password?" for a new one.'}
             </p>
           )}
           <Link to="/sign-in" search={{}} className="text-center text-sm underline">

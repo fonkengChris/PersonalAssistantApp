@@ -1,7 +1,7 @@
 import { boolean, index, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 /**
- * Better Auth's tables (core + passkey plugin), written to match `getSchema(auth.options)`
+ * Better Auth's tables (core + passkey and admin plugins), written to match `getSchema(auth.options)`
  * for better-auth 1.7. Export keys and property names must match Better Auth's model and
  * field names. If you add a Better Auth plugin, re-check its fields and add them here.
  *
@@ -24,6 +24,11 @@ export const user = pgTable("user", {
   image: text("image"),
   createdAt: created(),
   updatedAt: updated(),
+  // Admin plugin: "admin" or "user". Granted only by `bun run admin:make`, never from the app.
+  role: text("role"),
+  banned: boolean("banned").default(false),
+  banReason: text("ban_reason"),
+  banExpires: ts("ban_expires"),
 });
 
 export const session = pgTable(
@@ -37,6 +42,8 @@ export const session = pgTable(
     expiresAt: ts("expires_at").notNull(),
     ipAddress: text("ip_address"),
     userAgent: text("user_agent"),
+    // Admin plugin field. Impersonation is switched off, so this stays null.
+    impersonatedBy: text("impersonated_by"),
     createdAt: created(),
     updatedAt: updated(),
   },

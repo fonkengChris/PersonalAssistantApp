@@ -1,7 +1,7 @@
-import { and, eq, type SQL } from "drizzle-orm";
+import { and, eq, exists, or, type SQL, sql } from "drizzle-orm";
 import type { PgColumn, PgTable, PgUpdateSetSource } from "drizzle-orm/pg-core";
 import type { Executor } from "./client";
-import { userSettings } from "./schema";
+import { account, passkey, user, userSettings } from "./schema";
 
 /** Any table with a `userId` column, i.e. every user-data table. */
 export type UserTable = PgTable & { userId: PgColumn };
@@ -99,11 +99,21 @@ export function scopedTransaction<R>(scoped: Scoped, fn: (tx: Scoped) => Promise
 }
 
 /**
- * Every user's id: the scheduler's starting point. Jobs that act for all users list the ids
- * here, then do all their reading and writing through `forUser` (rule 4).
+ * Every active user's id: the scheduler's starting point. Jobs that act for all users list the
+ * ids here, then do all their reading and writing through `forUser` (rule 4). Left out: accounts
+ * an admin has switched off, and people invited who haven't set up a sign-in yet (no reminders
+ * or weekly emails before they've even opened the app).
  */
 export async function allUserIds(db: Executor): Promise<string[]> {
-  const rows = await db.select({ userId: userSettings.userId }).from(userSettings);
+  const hasSignIn = or(
+    exists(db.select().from(account).where(eq(account.userId, user.id))),
+    exists(db.select().from(passkey).where(eq(passkey.userId, user.id))),
+  );
+  const rows = await db
+    .select({ userId: userSettings.userId })
+    .from(userSettings)
+    .innerJoin(user, eq(user.id, userSettings.userId))
+    .where(and(sql`${user.banned} is not true`, hasSignIn));
   return rows.map((r) => r.userId);
 }
 

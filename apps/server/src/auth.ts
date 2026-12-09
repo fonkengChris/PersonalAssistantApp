@@ -2,7 +2,9 @@ import { passkey } from "@better-auth/passkey";
 import { APP_NAME } from "@pa/shared";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { APIError } from "better-auth/api";
+import { createAccessControl } from "better-auth/plugins/access";
+import { admin } from "better-auth/plugins/admin";
+import { defaultStatements } from "better-auth/plugins/admin/access";
 import type { Db } from "./db/client";
 import { provisionUser } from "./db/provision";
 import * as schema from "./db/schema";
@@ -10,8 +12,22 @@ import type { EmailMessage } from "./email/mailer";
 import { passwordResetEmail } from "./email/password-reset";
 import type { Env } from "./env";
 
-type AuthEnv = Pick<Env, "BETTER_AUTH_SECRET" | "BETTER_AUTH_URL" | "SIGNUP_ALLOWLIST"> &
+type AuthEnv = Pick<Env, "BETTER_AUTH_SECRET" | "BETTER_AUTH_URL" | "SIGNUP"> &
   Partial<Pick<Env, "NODE_ENV">>;
+
+/**
+ * Admins manage accounts and nothing else: add, list, switch off (ban) and delete. No
+ * impersonation, and no setting someone else's password, email or role, so an admin can't get
+ * into another person's data. The admin role itself is granted only by `bun run admin:make`.
+ */
+const ac = createAccessControl(defaultStatements);
+const roles = {
+  admin: ac.newRole({
+    user: ["create", "list", "get", "ban", "delete"],
+    session: ["list", "revoke"],
+  }),
+  user: ac.newRole({ user: [], session: [] }),
+};
 
 /**
  * Better Auth: email + password and passkeys. Mounted at /api/auth on the same origin as the
@@ -33,6 +49,8 @@ export function createAuth(db: Db, env: AuthEnv, { sendEmail = null }: AuthDeps 
     database: drizzleAdapter(db, { provider: "pg", schema }),
     emailAndPassword: {
       enabled: true,
+      // Closed: only an admin adds people (My account → Users).
+      disableSignUp: env.SIGNUP === "closed",
       minPasswordLength: 12,
       // Forgot your password: a one-time link by email, valid for an hour. Using it signs out
       // every device, in case someone else had the old password.
@@ -75,18 +93,16 @@ export function createAuth(db: Db, env: AuthEnv, { sendEmail = null }: AuthDeps 
         rpName: APP_NAME,
         origin,
       }),
+      admin({
+        ac,
+        roles,
+        bannedUserMessage: "This account has been switched off. Ask whoever invited you.",
+      }),
     ],
     databaseHooks: {
       user: {
         create: {
-          before: async (user) => {
-            const allow = env.SIGNUP_ALLOWLIST;
-            if (allow.length > 0 && !allow.includes(user.email.toLowerCase())) {
-              throw new APIError("FORBIDDEN", { message: "Sign-up is invite-only for now." });
-            }
-            return { data: user };
-          },
-          // First sign-in starts with settings and the default circles.
+          // A new account starts with settings and the default circles.
           after: async (user) => {
             await provisionUser(db, user.id);
           },

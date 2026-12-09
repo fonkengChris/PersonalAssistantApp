@@ -400,3 +400,9 @@ export const TodoUpdateSchema = z
     message: "Change the date and time together",
   });
 export type TodoUpdate = z.input<typeof TodoUpdateSchema>;
+
+/** An admin adds someone: they choose their own password from the link they're sent. */
+export const AdminUserCreateSchema = z.strictObject({
+  name: z.string().trim().min(1, "Add their name.").max(100),
+  email: z.string().trim().toLowerCase().pipe(z.email("That doesn't look like an email address.")),
+});

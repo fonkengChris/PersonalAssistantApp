@@ -36,7 +36,7 @@ describe.skipIf(!url)("weekly plan API", () => {
     auth: createAuth(db, {
       BETTER_AUTH_SECRET: "test-secret-test-secret-test-secret-123",
       BETTER_AUTH_URL: ORIGIN,
-      SIGNUP_ALLOWLIST: [],
+      SIGNUP: "open",
     }),
     clock: () => now,
   });
@@ -271,7 +271,7 @@ describe.skipIf(!url)("short rhythms", () => {
       auth: createAuth(db, {
         BETTER_AUTH_SECRET: "test-secret-test-secret-test-secret-123",
         BETTER_AUTH_URL: ORIGIN,
-        SIGNUP_ALLOWLIST: [],
+        SIGNUP: "open",
       }),
       clock: () => now,
     });

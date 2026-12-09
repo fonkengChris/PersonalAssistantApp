@@ -24,7 +24,7 @@ describe.skipIf(!url)("push notifications", () => {
   const auth = createAuth(db, {
     BETTER_AUTH_SECRET: "test-secret-test-secret-test-secret-123",
     BETTER_AUTH_URL: ORIGIN,
-    SIGNUP_ALLOWLIST: [],
+    SIGNUP: "open",
   });
 
   /** Fake push service: "gone" endpoints answer 410, "broken" ones fail, the rest succeed. */

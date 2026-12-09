@@ -10,18 +10,10 @@ const EnvSchema = z
     /** Public origin the browser uses: the Vite dev server locally, the Render URL in production. */
     BETTER_AUTH_URL: z.url(),
     /**
-     * Comma-separated emails allowed to create an account. Empty = anyone can sign up.
-     * Set it in production: multi-user sign-up is deferred, but the URL is public.
+     * "closed" (default): nobody can create their own account; an admin adds people from
+     * My account → Users. "open": anyone can sign up (tests and the e2e run use this).
      */
-    SIGNUP_ALLOWLIST: z
-      .string()
-      .default("")
-      .transform((s) =>
-        s
-          .split(",")
-          .map((e) => e.trim().toLowerCase())
-          .filter(Boolean),
-      ),
+    SIGNUP: z.enum(["open", "closed"]).default("closed"),
     /** Optional: error reporting. Empty = Sentry stays off. */
     SENTRY_DSN: z.string().default(""),
     /** Built web app to serve (production). Empty = API only (development, where Vite serves the app). */
@@ -61,9 +53,9 @@ const EnvSchema = z
     path: ["VAPID_PUBLIC_KEY"],
     message: "is required in production (reminders arrive by push)",
   })
-  .refine((e) => e.NODE_ENV !== "production" || e.SIGNUP_ALLOWLIST.length > 0, {
-    path: ["SIGNUP_ALLOWLIST"],
-    message: "must list at least one email in production (sign-up is invite-only)",
+  .refine((e) => e.NODE_ENV !== "production" || e.SIGNUP === "closed", {
+    path: ["SIGNUP"],
+    message: "must be closed in production (an admin adds people)",
   });
 
 export type Env = z.infer<typeof EnvSchema>;

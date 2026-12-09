@@ -17,12 +17,7 @@ test("parseEnv applies defaults", () => {
   const env = parseEnv(valid);
   expect(env.PORT).toBe(3000);
   expect(env.NODE_ENV).toBe("development");
-  expect(env.SIGNUP_ALLOWLIST).toEqual([]);
-});
-
-test("parseEnv splits and lower-cases the sign-up allowlist", () => {
-  const env = parseEnv({ ...valid, SIGNUP_ALLOWLIST: " Me@Example.com, you@example.com ," });
-  expect(env.SIGNUP_ALLOWLIST).toEqual(["me@example.com", "you@example.com"]);
+  expect(env.SIGNUP).toBe("closed");
 });
 
 test("parseEnv refuses missing or weak settings", () => {
@@ -30,13 +25,13 @@ test("parseEnv refuses missing or weak settings", () => {
   expect(() => parseEnv({ ...valid, BETTER_AUTH_SECRET: "short" })).toThrow(/BETTER_AUTH_SECRET/);
 });
 
-test("production requires https and an invite list", () => {
-  const prod = { ...valid, NODE_ENV: "production" };
-  expect(() => parseEnv(prod)).toThrow(/BETTER_AUTH_URL[\s\S]*SIGNUP_ALLOWLIST/);
+test("production requires https and closed sign-up", () => {
+  const prod = { ...valid, NODE_ENV: "production", SIGNUP: "open" };
+  expect(() => parseEnv(prod)).toThrow(/BETTER_AUTH_URL[\s\S]*SIGNUP/);
   const ok = parseEnv({
     ...prod,
     BETTER_AUTH_URL: "https://pa.example.com",
-    SIGNUP_ALLOWLIST: "me@example.com",
+    SIGNUP: "closed",
     ...vapid,
   });
   expect(ok.NODE_ENV).toBe("production");
@@ -60,7 +55,6 @@ test("production requires push", () => {
     ...valid,
     NODE_ENV: "production",
     BETTER_AUTH_URL: "https://pa.example.com",
-    SIGNUP_ALLOWLIST: "me@example.com",
   };
   expect(() => parseEnv(prod)).toThrow(/VAPID_PUBLIC_KEY/);
 });

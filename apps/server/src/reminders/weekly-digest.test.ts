@@ -59,7 +59,7 @@ describe.skipIf(!url)("weekly digest", () => {
   const auth = createAuth(db, {
     BETTER_AUTH_SECRET: SECRET,
     BETTER_AUTH_URL: ORIGIN,
-    SIGNUP_ALLOWLIST: [],
+    SIGNUP: "open",
   });
   const app = createApp({ db, auth, clock: () => now, email: { digest, secret: SECRET } });
   const appWithoutEmail = createApp({

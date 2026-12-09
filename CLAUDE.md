@@ -18,6 +18,7 @@ Personal use first (developer on Android plus a computer). Built so others, incl
 - **Manual entry** for bills and people. No Open Banking in v1.
 - **Accounts from day one**, even with one user. Every row is user-scoped.
 - **Sign-in is email + password, plus passkeys.** No magic links in v1. A forgotten password is reset by an emailed one-time link (Resend; added after Stage 17, once email worked); My account (`/account`) holds change password, passkeys and sign out.
+- **Accounts are added by an admin, not self sign-up** (December 2026). `SIGNUP=closed` (default) turns sign-up off; `bun run admin:make <email> [name]` is the only way to grant admin. My account → Users (`/users`) lets an admin add someone (a one-time welcome link to choose their own password, valid a week, emailed and shown to copy), switch accounts off and delete them. Admins see account details only, never anyone's data: no impersonation, setting passwords, changing emails or roles. A new link can only be made while the person hasn't set a password yet.
 - **Weekly time pattern** is how the user gives availability (not calendar sync in v1).
 - **One clock per person, measured against a single rhythm.** A call fully resets it; a text partly resets it (default 40%). See "Due ratio".
 - **Time budget:** 4-5 hours a week. Plan to 4 hours; extra time shows as optional "bonus" suggestions.
@@ -92,7 +93,7 @@ These override the spec's data model table:
 1. Store all timestamps in UTC. Keep IANA time zones for the user and each person. Convert only for display and slot matching.
 2. A collection day of 29-31 falls on the month's last day in shorter months. Direct debits on weekends or UK bank holidays move to the next working day.
 3. Send each reminder exactly once: insert into `reminders_sent` (unique on kind + ref_id + scheduled_for) before sending.
-4. Every DB query on user data goes through a helper that requires `user_id`. No unscoped reads or writes. (Only the global tables `bank_holidays` and `scheduler_runs` are exempt.) One narrow exception: when a browser subscribes to push with an endpoint already saved under another account, that row is deleted by endpoint and re-created for the signed-in user (the endpoint is a secret only that browser holds, so it proves the device). Scheduler jobs that act for every user start from `allUserIds(db)` (ids only), then do all reading and writing through `forUser`. Likewise the Tasker webhook finds its user with `userIdForWebhookToken(db, hash)` (id only), then works through `forUser`.
+4. Every DB query on user data goes through a helper that requires `user_id`. No unscoped reads or writes. (Only the global tables `bank_holidays` and `scheduler_runs` are exempt.) One narrow exception: when a browser subscribes to push with an endpoint already saved under another account, that row is deleted by endpoint and re-created for the signed-in user (the endpoint is a secret only that browser holds, so it proves the device). Scheduler jobs that act for every user start from `allUserIds(db)` (ids only), then do all reading and writing through `forUser`. Likewise the Tasker webhook finds its user with `userIdForWebhookToken(db, hash)` (id only), then works through `forUser`. Admin routes (`/api/admin`, admins only) read Better Auth's own tables (`user`, `account`, `passkey`) through Better Auth, never user-data tables; `allUserIds` leaves out switched-off accounts and invites not yet taken up.
 5. The scheduler must never sleep. Log every run and surface missed runs.
 6. Remove push subscriptions on 404/410 responses.
 7. Automatic daily backups.
@@ -108,7 +109,7 @@ Warm and low-pressure. "It's been a while since you spoke to Dad. He'd probably 
 
 Sign-in; add people (contact picker import) and bills; circles and rhythms; weekly slots; capacity check; slot planner; Today, This week, People, Person, To-dos, Bills, Bill and Settings screens; to-dos with a push reminder before each; one-tap `tel:` / `sms:` / `wa.me` actions; Web Push plus weekly email; optional Tasker logging.
 
-**Deferred:** multi-user sign-up, shared households and circles, calendar sync, AI features, Open Banking, native apps.
+**Deferred:** open self sign-up, shared households and circles, calendar sync, AI features, Open Banking, native apps.
 
 ## Open questions
 
