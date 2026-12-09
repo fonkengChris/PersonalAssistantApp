@@ -112,7 +112,7 @@ BACKUP_PASSPHRASE=... scripts/backup.sh "$DATABASE_URL" backups/      # → back
 BACKUP_PASSPHRASE=... scripts/restore.sh backups/pa-<time>.dump.gpg "$TARGET_URL" --yes
 ```
 
-A backup is `pg_dump` (custom format) encrypted with GnuPG (AES-256) from `BACKUP_PASSPHRASE`; nothing unencrypted is written to disk. Make the passphrase with `openssl rand -base64 32` and keep it in your password manager, apart from the backups: without it they can't be restored. Restore needs an existing database (`createdb`), overwrites everything in it, and runs in one transaction, so it either fully works or changes nothing. `bun run backup:check` proves the whole round trip on your dev database (it's only read): backup, restore into a scratch database, same row count in every table, and a wrong passphrase refused. Stage 18 runs the backup nightly to off-site storage; the runtime image will need `postgresql-client` and `gnupg` for that.
+A backup is `pg_dump` (custom format) encrypted with GnuPG (AES-256) from `BACKUP_PASSPHRASE`; nothing unencrypted is written to disk. Make the passphrase with `openssl rand -base64 32` and keep it in your password manager, apart from the backups: without it they can't be restored. Restore needs an existing database (`createdb`), overwrites everything in it, and runs in one transaction, so it either fully works or changes nothing. `bun run backup:check` proves the whole round trip on your dev database (it's only read): backup, restore into a scratch database, same row count in every table, and a wrong passphrase refused. In production the Render cron job `pa-backup` (`Dockerfile.backup`, `apps/server/src/scripts/backup-nightly.ts`) runs it nightly and uploads to R2/B2, keeping 30 days; see `deployment.md`.
 
 ## Security
 
@@ -122,6 +122,8 @@ A backup is `pg_dump` (custom format) encrypted with GnuPG (AES-256) from `BACKU
 - Every route is user-scoped (rule 4). `apps/server/src/security.test.ts` calls every route that takes an id as a second user and expects 404, and fails if a new id route isn't added to that list.
 
 ## Deploying (Render), from Stage 18
+
+Full step-by-step guide: `deployment.md`.
 
 One Docker web service serves the web app and `/api`, with Render Postgres 19 (`render.yaml`). Pushes to `main` run GitHub Actions; Render deploys only when they pass, running migrations first (`preDeployCommand`).
 

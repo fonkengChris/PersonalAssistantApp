@@ -48,3 +48,35 @@ services:
         sync: false
       - key: EMAIL_FROM # e.g. Personal Assistant <hello@your-domain>, once the domain is verified
         sync: false
+
+  # Nightly encrypted backup to Cloudflare R2 or Backblaze B2 (an independent copy off Render).
+  # Restore: download a file, then scripts/restore.sh (see deployment.md, step 8).
+  - type: cron
+    name: pa-backup
+    runtime: docker
+    plan: 0.5c-512mb
+    region: frankfurt
+    schedule: "30 2 * * *" # 02:30 UTC daily
+    dockerfilePath: ./Dockerfile.backup
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: pa-db
+          property: connectionString
+      - key: BACKUP_PASSPHRASE # openssl rand -base64 32; keep it in your password manager
+        sync: false
+      - key: S3_ENDPOINT # R2: https://<account-id>.r2.cloudflarestorage.com; B2: https://s3.<region>.backblazeb2.com
+        sync: false
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_ACCESS_KEY_ID # a key limited to this bucket
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: S3_REGION # "auto" for R2; the bucket's region (e.g. eu-central-003) for B2
+        value: auto
+      - key: BACKUP_RETENTION_DAYS # the newest 7 are always kept
+        value: "30"
+      - key: BACKUP_HEALTHCHECKS_PING_URL # a second healthchecks.io check: period 1 day, grace 2 hours
+        sync: false
