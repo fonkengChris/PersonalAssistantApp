@@ -13,7 +13,7 @@
       "!**/drizzle/meta",
       "!.agents",
       "!.claude/skills",
-      "!Personal Assistant Logos.html"
+      "!Logos.html"
     ]
   },
   "formatter": {

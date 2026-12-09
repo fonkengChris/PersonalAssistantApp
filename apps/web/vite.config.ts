@@ -27,13 +27,18 @@ export default defineConfig({
         short_name: "Assistant",
         description: "Keeps in touch with your people and keeps your bills covered.",
         lang: "en-GB",
+        id: "/",
         start_url: "/",
         scope: "/",
         display: "standalone",
         orientation: "portrait",
-        background_color: "#f4f2f7",
-        theme_color: "#f4f2f7",
+        // Night blue, the logo's background (public/icon.svg): the launch splash shows the
+        // icon on this colour, so it opens as one seamless square. Once the page loads, the
+        // theme-color meta tags in index.html (kept in step by src/lib/theme.ts) take over.
+        background_color: "#2e2a5a",
+        theme_color: "#2e2a5a",
         icons: [
+          { src: "icon.svg", sizes: "any", type: "image/svg+xml" },
           { src: "pwa-64x64.png", sizes: "64x64", type: "image/png" },
           { src: "pwa-192x192.png", sizes: "192x192", type: "image/png" },
           { src: "pwa-512x512.png", sizes: "512x512", type: "image/png" },
