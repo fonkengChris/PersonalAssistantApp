@@ -9,6 +9,7 @@ import { EmailCard } from "@/components/email-card";
 import { InstallCard, NotificationsCard } from "@/components/notifications-card";
 import { Page } from "@/components/page";
 import { SlotsCard } from "@/components/slots-card";
+import { TodoSettingsCard } from "@/components/todo-settings-card";
 
 export const Route = createFileRoute("/_app/settings")({ component: Settings });
 
@@ -36,6 +37,7 @@ function Settings() {
       <NotificationsCard />
       <InstallCard />
       <BillSettingsCard />
+      <TodoSettingsCard />
       <EmailCard />
       <AutoLoggingCard />
       <AppearanceCard />

@@ -22,6 +22,7 @@ import { planRoutes } from "./routes/plan";
 import { pushRoutes } from "./routes/push";
 import { publicSettings, settingsRoutes } from "./routes/settings";
 import { capacityRoutes, slotRoutes } from "./routes/slots";
+import { todoRoutes } from "./routes/todos";
 import { schedulerHealth } from "./scheduler/runs";
 import { httpsOnly, sameOriginOnly, securityHeaders, userRateLimit } from "./security";
 
@@ -77,6 +78,7 @@ export function createApp({
     .route("/plan", planRoutes)
     .route("/accounts", accountRoutes)
     .route("/bills", billRoutes)
+    .route("/todos", todoRoutes)
     .route("/push", pushRoutes)
     .route("/payday", paydayRoutes)
     .route("/settings", settingsRoutes)

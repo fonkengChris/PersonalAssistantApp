@@ -1,14 +1,23 @@
 import { Link } from "@tanstack/react-router";
-import { CalendarDays, type LucideIcon, Receipt, Settings, Sun, Users } from "lucide-react";
+import {
+  CalendarDays,
+  ListTodo,
+  type LucideIcon,
+  Receipt,
+  Settings,
+  Sun,
+  Users,
+} from "lucide-react";
 
 const TABS: {
-  to: "/" | "/week" | "/people" | "/bills" | "/settings";
+  to: "/" | "/week" | "/people" | "/todos" | "/bills" | "/settings";
   label: string;
   icon: LucideIcon;
 }[] = [
   { to: "/", label: "Today", icon: Sun },
-  { to: "/week", label: "This week", icon: CalendarDays },
+  { to: "/week", label: "Week", icon: CalendarDays },
   { to: "/people", label: "People", icon: Users },
+  { to: "/todos", label: "To-dos", icon: ListTodo },
   { to: "/bills", label: "Bills", icon: Receipt },
   { to: "/settings", label: "Settings", icon: Settings },
 ];
@@ -23,7 +32,7 @@ export function BottomNav() {
       aria-label="Main"
       className="pointer-events-none fixed inset-x-0 bottom-0 px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]"
     >
-      <ul className="bg-night border-night-edge shadow-night/25 pointer-events-auto mx-auto grid max-w-lg grid-cols-5 rounded-full border px-1.5 shadow-lg">
+      <ul className="bg-night border-night-edge shadow-night/25 pointer-events-auto mx-auto grid max-w-lg grid-cols-6 rounded-full border px-1.5 shadow-lg">
         {TABS.map(({ to, label, icon: Icon }) => (
           <li key={to}>
             <Link
@@ -33,7 +42,7 @@ export function BottomNav() {
               activeProps={{ className: "text-marigold-soft font-bold", "aria-current": "page" }}
               inactiveProps={{ className: "text-night-muted" }}
             >
-              <span className="group-aria-[current=page]:bg-marigold-soft group-aria-[current=page]:text-night flex h-7 w-12 items-center justify-center rounded-full">
+              <span className="group-aria-[current=page]:bg-marigold-soft group-aria-[current=page]:text-night flex h-7 w-11 items-center justify-center rounded-full">
                 <Icon className="size-5" aria-hidden />
               </span>
               {label}

@@ -10,6 +10,7 @@ export * from "./people";
 export * from "./planner";
 export * from "./push";
 export * from "./schemas";
+export * from "./todos";
 export * from "./webhook";
 export * from "./zones";
 

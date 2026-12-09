@@ -265,6 +265,15 @@ Bills come before people: they are simpler, the stakes (money) are higher, and t
 
 **Done when:** you've used it for 4 weeks and have a ranked list of the next 3 improvements.
 
+### Extra: To-dos · S (added December 2026)
+
+**Objective:** note something to do later, with a date and time, and get a push reminder before it.
+
+- `todos` table, `/api/todos` CRUD, a To-dos tab (Earlier / Today / Tomorrow / Later, done this week) and a "To do today" card on Today.
+- Reminder lead per to-do (at the time up to the day before), default 15 minutes, set in Settings. Sent by the 5-minute tick, exactly once, regardless of quiet hours.
+
+**Done when:** a to-do added for 20 minutes' time with "15 minutes before" pings the phone once, at the first tick after its reminder time.
+
 ---
 
 ## Working rules for every stage
@@ -296,3 +305,4 @@ Bills come before people: they are simpler, the stakes (money) are higher, and t
 - [ ] Stage 17: Hardening
 - [ ] Stage 18: Go live on Render
 - [ ] Stage 19: One month of real use
+- [ ] Extra: To-dos (built and tested; tick off after the on-phone check)

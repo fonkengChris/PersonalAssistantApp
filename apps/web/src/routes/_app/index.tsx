@@ -2,9 +2,11 @@ import { changePhrase, daysBetween, formatPence } from "@pa/shared";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Moon } from "lucide-react";
+import { DayTile } from "@/components/day-tile";
 import { MarkPaidButton } from "@/components/mark-paid-button";
 import { Page } from "@/components/page";
 import { TodayPeople } from "@/components/plan";
+import { TodayTodos } from "@/components/todos";
 import { formatDay } from "@/lib/format";
 import { paydayQuery, upcomingBillsQuery } from "@/lib/queries";
 
@@ -16,6 +18,7 @@ function Today() {
   return (
     <Page title={`Hello, ${firstName}`} intro="Here's what today looks like.">
       <TodayPeople />
+      <TodayTodos />
       <PaydaySoon />
       <LeavingSoon />
     </Page>
@@ -44,22 +47,6 @@ function PaydaySoon() {
         <span className="text-marigold-soft underline">See what to move into each account</span>
       </span>
     </Link>
-  );
-}
-
-/** "Thu" over "10": the day a bill leaves, for the left of each row. */
-function DayTile({ date, today }: { date: string; today: string }) {
-  const d = new Date(`${date}T00:00:00Z`);
-  const diff = daysBetween(today, date);
-  const top =
-    diff === 0
-      ? "Today"
-      : new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" }).format(d);
-  return (
-    <span className="bg-muted grid size-12 shrink-0 place-items-center content-center rounded-2xl leading-tight">
-      <span className="text-xs">{top}</span>
-      <span className="font-heading text-lg font-extrabold">{d.getUTCDate()}</span>
-    </span>
   );
 }
 

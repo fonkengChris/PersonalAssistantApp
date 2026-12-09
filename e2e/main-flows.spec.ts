@@ -121,7 +121,16 @@ test("log a call", async () => {
   await expect(page.getByText("Last spoke")).toBeVisible();
 });
 
-const SCREENS = ["/", "/week", "/people", "/bills", "/bills/payday", "/settings", "/account"];
+const SCREENS = [
+  "/",
+  "/week",
+  "/people",
+  "/todos",
+  "/bills",
+  "/bills/payday",
+  "/settings",
+  "/account",
+];
 
 const scan = (p: Page) =>
   new AxeBuilder({ page: p })
@@ -133,6 +142,26 @@ test("a weekly slot, so Today and This week have a plan to show", async () => {
     data: { weekday: 7, startTime: "10:00", lengthMin: 60, allowedModes: ["call", "text"] },
   });
   expect(res.status()).toBe(201);
+});
+
+test("add a to-do, tick it off, and undo", async () => {
+  await page.getByRole("link", { name: "To-dos" }).click();
+  await expect(page.getByRole("heading", { name: "To-dos" })).toBeVisible();
+  await page.getByRole("button", { name: "Add a to-do" }).click();
+  await page.getByLabel("What").fill("Book the MOT");
+  await page.getByRole("button", { name: "Add it" }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  const row = page.getByRole("button", { name: /^Book the MOT/ });
+  await expect(row).toContainText("15 minutes before");
+
+  await page.getByRole("button", { name: "Done: Book the MOT" }).click();
+  await expect(page.getByText("Done this week (1)")).toBeVisible();
+  await page
+    .getByRole("listitem")
+    .filter({ hasText: "Done: Book the MOT." })
+    .getByRole("button", { name: "Undo" })
+    .click();
+  await expect(page.getByRole("button", { name: "Done: Book the MOT" })).toBeVisible();
 });
 
 for (const scheme of ["light", "dark"] as const) {

@@ -10,6 +10,7 @@ import {
 import { daysInMonth, isIsoDate } from "./dates";
 import { CONTACT_MODES } from "./defaults";
 import { isTimeZone, normalisePhone } from "./people";
+import { REMIND_BEFORE_OPTIONS } from "./todos";
 
 const circleFields = {
   name: z.string().trim().min(1, "Give the circle a name").max(40),
@@ -91,6 +92,8 @@ export const BillUpdateSchema = z
   .refine((v) => Object.keys(v).length > 0, "Nothing to update");
 export type BillUpdate = z.infer<typeof BillUpdateSchema>;
 
+const isRemindBefore = (n: number) => (REMIND_BEFORE_OPTIONS as readonly number[]).includes(n);
+
 /** PATCH /api/settings: the parts of settings the app lets you change so far. */
 export const SettingsUpdateSchema = z
   .strictObject({
@@ -100,6 +103,10 @@ export const SettingsUpdateSchema = z
       adjust: z.enum(["previous_working_day", "next_working_day"]),
     }),
     billWarningDays: z.number().int().min(1).max(14),
+    todoRemindBeforeMin: z
+      .number()
+      .int()
+      .refine(isRemindBefore, "Pick one of the reminder options"),
     weeklyEmail: z.boolean(),
   })
   .partial()
@@ -362,3 +369,34 @@ export type PlanItemChange = z.infer<typeof PlanItemChangeSchema>;
 
 /** POST /api/plan/skip-slot: skip everyone in one slot occurrence. */
 export const PlanSkipSlotSchema = z.strictObject({ slotId: z.uuid(), occursOn: isoDateString });
+
+// ---- To-dos ----
+
+const todoFields = {
+  /** What to do, e.g. "Book the MOT". */
+  title: z.string().trim().min(1, "What would you like to do?").max(200),
+  notes: optionalText(1000),
+  /** When, as a local date and time in the user's time zone. */
+  date: isoDateString,
+  time: clockTime,
+  /** Minutes before the to-do that the reminder goes out (0 = at the time). */
+  remindBeforeMin: z.number().int().refine(isRemindBefore, "Pick one of the reminder options"),
+};
+
+/** POST /api/todos. `remindBeforeMin` defaults to the user's setting. */
+export const TodoCreateSchema = z.strictObject({
+  ...todoFields,
+  remindBeforeMin: todoFields.remindBeforeMin.optional(),
+});
+export type TodoCreate = z.input<typeof TodoCreateSchema>;
+
+/** PATCH /api/todos/:id: edit it, or tick it off (done: true) and back. Date and time go together. */
+export const TodoUpdateSchema = z
+  .strictObject({ ...todoFields, done: z.boolean() })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, "Nothing to update")
+  .refine((v) => (v.date === undefined) === (v.time === undefined), {
+    path: ["time"],
+    message: "Change the date and time together",
+  });
+export type TodoUpdate = z.input<typeof TodoUpdateSchema>;

@@ -4,7 +4,7 @@ Read this first in every session. It records what we're building, the decisions 
 
 ## What we're building
 
-A personal assistant app that keeps two rhythms from slipping:
+A personal assistant app that keeps two rhythms from slipping (plus a simple to-do list with reminders):
 
 1. **Staying in touch** with 50-100 loved ones, many in other time zones, by calls and texts (SMS and WhatsApp).
 2. **Bills and subscriptions**, mostly direct debits: make sure money is in the right account before each one leaves.
@@ -83,6 +83,7 @@ These override the spec's data model table:
 - **bank_holidays:** cached GOV.UK feed (`date`, `division`, `title`). Global, not user-scoped. Direct-debit dates use the **England and Wales** division (Bacs doesn't process on those days, wherever the user lives).
 - **bill_amount_changes:** `user_id`, `bill_id`, `amount_pence`, `changed_at`. One row when a bill is added and one per amount change: the bill's amount history (and Stage 7's "changed amount" flag).
 - **bill_events:** generated for the next 12 months and synced by diff, so event ids stay stable (reminders key on them). Only upcoming, not-yet-covered/paid events change when a bill is edited.
+- **todos:** `title`, `notes`, `due_at` (UTC, entered as local date + time), `remind_before_min` (0, 5, 15, 30, 60 or 1440), `done_at`. One-off only (no repeats yet). `user_settings.todo_remind_before_min` (default 15) is the default lead. The reminder is claimed in `reminders_sent` as kind `todo`, keyed by its reminder time (so moving a to-do re-arms it), goes out up to 30 minutes late after a missed tick, and **ignores quiet hours** (the user chose the time).
 - **bank_accounts:** the spec's `accounts` table is named `bank_accounts`, because Better Auth already owns a table called `account` (sign-in methods).
 - **scheduler_runs:** `job`, `started_at`, `finished_at`, `status`, `error`. Global; used to log runs and surface missed ones.
 
@@ -105,7 +106,7 @@ Warm and low-pressure. "It's been a while since you spoke to Dad. He'd probably 
 
 ## v1 scope
 
-Sign-in; add people (contact picker import) and bills; circles and rhythms; weekly slots; capacity check; slot planner; Today, This week, People, Person, Bills, Bill and Settings screens; one-tap `tel:` / `sms:` / `wa.me` actions; Web Push plus weekly email; optional Tasker logging.
+Sign-in; add people (contact picker import) and bills; circles and rhythms; weekly slots; capacity check; slot planner; Today, This week, People, Person, To-dos, Bills, Bill and Settings screens; to-dos with a push reminder before each; one-tap `tel:` / `sms:` / `wa.me` actions; Web Push plus weekly email; optional Tasker logging.
 
 **Deferred:** multi-user sign-up, shared households and circles, calendar sync, AI features, Open Banking, native apps.
 

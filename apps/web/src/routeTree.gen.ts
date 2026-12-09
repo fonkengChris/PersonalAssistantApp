@@ -15,6 +15,7 @@ import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAccountRouteImport } from './routes/_app/account'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
+import { Route as AppTodosRouteImport } from './routes/_app/todos'
 import { Route as AppWeekRouteImport } from './routes/_app/week'
 import { Route as AppBillsIndexRouteImport } from './routes/_app/bills/index'
 import { Route as AppBillsBillIdRouteImport } from './routes/_app/bills/$billId'
@@ -53,6 +54,11 @@ const AppAccountRoute = AppAccountRouteImport.update({
 const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppTodosRoute = AppTodosRouteImport.update({
+  id: '/todos',
+  path: '/todos',
   getParentRoute: () => AppRoute,
 } as any)
 const AppWeekRoute = AppWeekRouteImport.update({
@@ -112,6 +118,7 @@ export interface FileRoutesByFullPath {
   '/sign-in': typeof SignInRoute
   '/account': typeof AppAccountRoute
   '/settings': typeof AppSettingsRoute
+  '/todos': typeof AppTodosRoute
   '/week': typeof AppWeekRoute
   '/bills/$billId': typeof AppBillsBillIdRoute
   '/bills/accounts': typeof AppBillsAccountsRoute
@@ -128,6 +135,7 @@ export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
   '/account': typeof AppAccountRoute
   '/settings': typeof AppSettingsRoute
+  '/todos': typeof AppTodosRoute
   '/week': typeof AppWeekRoute
   '/': typeof AppIndexRoute
   '/bills/$billId': typeof AppBillsBillIdRoute
@@ -147,6 +155,7 @@ export interface FileRoutesById {
   '/sign-in': typeof SignInRoute
   '/_app/account': typeof AppAccountRoute
   '/_app/settings': typeof AppSettingsRoute
+  '/_app/todos': typeof AppTodosRoute
   '/_app/week': typeof AppWeekRoute
   '/_app/': typeof AppIndexRoute
   '/_app/bills/$billId': typeof AppBillsBillIdRoute
@@ -167,6 +176,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/account'
     | '/settings'
+    | '/todos'
     | '/week'
     | '/bills/$billId'
     | '/bills/accounts'
@@ -183,6 +193,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/account'
     | '/settings'
+    | '/todos'
     | '/week'
     | '/'
     | '/bills/$billId'
@@ -201,6 +212,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/_app/account'
     | '/_app/settings'
+    | '/_app/todos'
     | '/_app/week'
     | '/_app/'
     | '/_app/bills/$billId'
@@ -262,6 +274,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/todos': {
+      id: '/_app/todos'
+      path: '/todos'
+      fullPath: '/todos'
+      preLoaderRoute: typeof AppTodosRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/week': {
@@ -340,6 +359,7 @@ declare module '@tanstack/react-router' {
 interface AppRouteChildren {
   AppAccountRoute: typeof AppAccountRoute
   AppSettingsRoute: typeof AppSettingsRoute
+  AppTodosRoute: typeof AppTodosRoute
   AppWeekRoute: typeof AppWeekRoute
   AppIndexRoute: typeof AppIndexRoute
   AppBillsBillIdRoute: typeof AppBillsBillIdRoute
@@ -356,6 +376,7 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppAccountRoute: AppAccountRoute,
   AppSettingsRoute: AppSettingsRoute,
+  AppTodosRoute: AppTodosRoute,
   AppWeekRoute: AppWeekRoute,
   AppIndexRoute: AppIndexRoute,
   AppBillsBillIdRoute: AppBillsBillIdRoute,

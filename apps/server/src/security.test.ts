@@ -119,6 +119,15 @@ describe.skipIf(!url)("security", () => {
       await send("GET", `/bills/${a.bill}`, alice),
     );
     a.billEvent = bill.events[0]?.id ?? "";
+    a.todo = (
+      await json<{ id: string }>(
+        await send("POST", "/todos", alice, {
+          title: "Book the MOT",
+          date: "2026-12-10",
+          time: "09:00",
+        }),
+      )
+    ).id;
     for (const [k, v] of Object.entries(a)) if (!v) throw new Error(`Setup made no ${k}`);
   });
   afterAll(async () => {
@@ -192,6 +201,8 @@ describe.skipIf(!url)("security", () => {
     "GET /api/bills/:id": { id: "bill" },
     "PATCH /api/bills/:id": { id: "bill", body: { name: "Mine now" } },
     "DELETE /api/bills/:id": { id: "bill" },
+    "PATCH /api/todos/:id": { id: "todo", body: { done: true } },
+    "DELETE /api/todos/:id": { id: "todo" },
   };
 
   test("every route with an id is covered by the sweep", () => {
@@ -242,7 +253,7 @@ describe.skipIf(!url)("security", () => {
     expect([400, 404]).toContain(cover.status);
 
     // Bob's lists hold nothing of Alice's.
-    for (const path of ["/people", "/slots", "/accounts", "/bills", "/plan"]) {
+    for (const path of ["/people", "/slots", "/accounts", "/bills", "/plan", "/todos"]) {
       const text = await (await send("GET", path, bob)).text();
       for (const id of Object.values(a)) expect(text).not.toContain(id);
     }
@@ -252,6 +263,10 @@ describe.skipIf(!url)("security", () => {
     );
     expect(mum).toMatchObject({ name: "Mum", circleId: a.circle });
     expect((await send("GET", `/bills/${a.bill}`, alice)).status).toBe(200);
+    const todos = await json<{ todos: { doneAt: string | null }[] }>(
+      await send("GET", "/todos", alice),
+    );
+    expect(todos.todos.map((t) => t.doneAt)).toEqual([null]);
     expect(
       (await json<{ id: string }[]>(await send("GET", `/people/${a.person}/follow-ups`, alice)))
         .length,

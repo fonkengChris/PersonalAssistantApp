@@ -121,3 +121,10 @@ export const planQuery = queryOptions({
   queryKey: ["people", "plan"],
   queryFn: async () => unwrap(await api.plan.$get()),
 });
+
+const fetchTodos = async () => unwrap(await api.todos.$get());
+
+/** To-dos: open ones soonest first, then those ticked off this week. */
+export const todosQuery = queryOptions({ queryKey: ["todos"], queryFn: fetchTodos });
+
+export type TodoItem = Awaited<ReturnType<typeof fetchTodos>>["todos"][number];

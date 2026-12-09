@@ -15,6 +15,10 @@ export const userSettings = pgTable("user_settings", {
     .default(DEFAULTS.weeklyTargetMinutes),
   textResetPercent: smallint("text_reset_percent").notNull().default(DEFAULTS.textResetPercent),
   billWarningDays: smallint("bill_warning_days").notNull().default(DEFAULTS.billWarningDays),
+  /** Default lead time for a new to-do's reminder, in minutes. */
+  todoRemindBeforeMin: smallint("todo_remind_before_min")
+    .notNull()
+    .default(DEFAULTS.todoRemindBeforeMin),
   /** Local times (user's time zone) between which no push is sent. */
   quietHoursStart: time("quiet_hours_start").notNull().default("21:30"),
   quietHoursEnd: time("quiet_hours_end").notNull().default("08:00"),

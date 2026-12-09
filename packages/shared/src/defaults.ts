@@ -37,6 +37,8 @@ export const DEFAULTS = {
   textResetPercent: 40,
   weeklyTargetMinutes: 240,
   billWarningDays: 3,
+  /** Minutes before a to-do that its reminder goes out. */
+  todoRemindBeforeMin: 15,
   acceptableHours: { start: "09:00", end: "21:00" },
   expectedCallMinutes: 15,
   /** Country assumed for phone numbers typed without a country code. */
