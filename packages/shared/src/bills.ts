@@ -7,7 +7,7 @@ import {
   parseIsoDate,
 } from "./dates";
 
-export const BILL_FREQUENCIES = ["monthly", "quarterly", "annual", "custom"] as const;
+export const BILL_FREQUENCIES = ["monthly", "quarterly", "annual", "custom", "once"] as const;
 export type BillFrequency = (typeof BILL_FREQUENCIES)[number];
 
 export const BILL_METHODS = ["direct_debit", "standing_order", "manual"] as const;
@@ -40,9 +40,13 @@ export type Collection = {
   dueOn: IsoDate;
 };
 
-/** Months between collections. */
-export function billIntervalMonths(bill: Pick<BillSchedule, "frequency" | "intervalMonths">) {
+/** Months between collections. Null for a one-off payment, which is collected only once. */
+export function billIntervalMonths(
+  bill: Pick<BillSchedule, "frequency" | "intervalMonths">,
+): number | null {
   switch (bill.frequency) {
+    case "once":
+      return null;
     case "monthly":
       return 1;
     case "quarterly":
@@ -63,6 +67,8 @@ export function billIntervalMonths(bill: Pick<BillSchedule, "frequency" | "inter
  */
 export function nominalDates(bill: BillSchedule, from: IsoDate, to: IsoDate): IsoDate[] {
   const step = billIntervalMonths(bill);
+  // A one-off payment is collected once, on its date.
+  if (step === null) return bill.startsOn >= from && bill.startsOn <= to ? [bill.startsOn] : [];
   const start = parseIsoDate(bill.startsOn);
   const anchor = `${String(start.year).padStart(4, "0")}-${String(start.month).padStart(2, "0")}-01`;
 
@@ -103,20 +109,43 @@ export function nextCollectionDate(
   holidays: HolidaySet,
   today: IsoDate,
 ): Collection | null {
-  // A year past the horizon covers the longest sensible custom interval.
-  const to = addMonthsClamped(today, Math.max(24, billIntervalMonths(bill) + 1));
+  // A year past the horizon covers the longest sensible custom interval; a one-off is
+  // found however far ahead it is.
+  const step = billIntervalMonths(bill);
+  const to =
+    step === null
+      ? addDays(bill.startsOn > today ? bill.startsOn : today, 10)
+      : addMonthsClamped(today, Math.max(24, step + 1));
   return collections(bill, holidays, today, to)[0] ?? null;
 }
 
-/** Collections from `today` to the event horizon: what `bill_events` should hold. */
+/**
+ * Collections from `today` to the event horizon: what `bill_events` should hold. A one-off
+ * payment further ahead than the horizon is still included, so it's never missed.
+ */
 export function upcomingCollections(
   bill: BillSchedule,
   holidays: HolidaySet,
   today: IsoDate,
   months = BILL_EVENT_HORIZON_MONTHS,
 ): Collection[] {
-  const to = addMonthsClamped(today, months);
+  const horizon = addMonthsClamped(today, months);
+  const to =
+    bill.frequency === "once" && bill.startsOn > horizon ? addDays(bill.startsOn, 10) : horizon;
   return collections(bill, holidays, today, to);
+}
+
+/**
+ * A rough monthly figure in whole pence: annual bills count a twelfth each month, and
+ * one-off payments don't count at all.
+ */
+export function monthlyPence(
+  bill: Pick<BillSchedule, "frequency" | "intervalMonths"> & {
+    amountPence: number;
+  },
+): number {
+  const step = billIntervalMonths(bill);
+  return step === null ? 0 : Math.round(bill.amountPence / step);
 }
 
 /** How long a changed amount stays flagged. */

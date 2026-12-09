@@ -78,7 +78,7 @@ These override the spec's data model table:
 - **contacts:** split `type` (call | text | visit) from `channel` (phone | sms | whatsapp | in_person). Keep `direction`, `outcome`, `duration_sec`, `source` (manual | tasker).
 - **plan_items:** a slot occurrence is `slot_id` + `occurs_on` (local date), unique per person. `retry_contact_id` marks a retry planned after an unanswered call (undoing that call removes it).
 - **follow_ups:** `due_after` (local date; null = "next time we talk", no boost). `source_contact_id` / `done_contact_id` link a follow-up to the contact it was noted or ticked off with, so undoing the contact undoes those too.
-- **bills:** `amount_pence` (integer) + `currency`; `frequency` (monthly | quarterly | annual | custom) with `interval_months` for custom.
+- **bills:** `amount_pence` (integer) + `currency`; `frequency` (monthly | quarterly | annual | custom | once) with `interval_months` for custom. `once` is a one-off payment: a single collection on `starts_on` (moved to the next working day like any other), generated even beyond the 12-month horizon, and left out of the "a month" figure.
 - **payday_cover:** `user_id`, `account_id`, `period_start` (payday), `covered_at`. Records the "covered" tick per account per pay period.
 - **bank_holidays:** cached GOV.UK feed (`date`, `division`, `title`). Global, not user-scoped. Direct-debit dates use the **England and Wales** division (Bacs doesn't process on those days, wherever the user lives).
 - **bill_amount_changes:** `user_id`, `bill_id`, `amount_pence`, `changed_at`. One row when a bill is added and one per amount change: the bill's amount history (and Stage 7's "changed amount" flag).

@@ -28,6 +28,7 @@ const FREQUENCY_LABELS: Record<(typeof BILL_FREQUENCIES)[number], string> = {
   quarterly: "Every 3 months",
   annual: "Once a year",
   custom: "Every few months…",
+  once: "Just once (a one-off payment)",
 };
 
 /** What the form holds: text as typed, converted to the API's shape on submit. */
@@ -97,6 +98,7 @@ export function BillForm({
   });
 
   const frequency = watch("frequency");
+  const once = frequency === "once";
   const startsOn = watch("startsOn");
   const collectionDay = Number(watch("collectionDay"));
 
@@ -115,11 +117,12 @@ export function BillForm({
       frequency: v.frequency,
       intervalMonths: v.frequency === "custom" ? Number(v.intervalMonths) : null,
       startsOn: v.startsOn,
-      collectionDay: Number(v.collectionDay),
+      collectionDay: once ? Number(v.startsOn.slice(8, 10)) : Number(v.collectionDay),
       method: v.method,
       notes: v.notes.trim() || null,
-      renewalOn: v.renewalOn || null,
-      trialEndsOn: v.trialEndsOn || null,
+      // A one-off payment doesn't renew or come after a trial.
+      renewalOn: once ? null : v.renewalOn || null,
+      trialEndsOn: once ? null : v.trialEndsOn || null,
     }),
   );
 
@@ -203,30 +206,36 @@ export function BillForm({
 
       <Field
         id="startsOn"
-        label="Next collection date"
-        hint="The usual date, even if it sometimes moves for a weekend or bank holiday."
+        label={once ? "Date it's paid" : "Next collection date"}
+        hint={
+          once
+            ? "If it falls on a weekend or bank holiday, it's planned for the next working day."
+            : "The usual date, even if it sometimes moves for a weekend or bank holiday."
+        }
         error={errors.startsOn?.message}
       >
         <Input id="startsOn" type="date" {...register("startsOn")} />
       </Field>
 
-      <Field
-        id="collectionDay"
-        label="Day of the month"
-        hint={
-          collectionDay >= 29
-            ? "In shorter months it's taken on the last day."
-            : "Usually the same as the date above."
-        }
-        error={errors.collectionDay?.message}
-      >
-        <Input
+      {!once && (
+        <Field
           id="collectionDay"
-          inputMode="numeric"
-          className="w-24"
-          {...register("collectionDay")}
-        />
-      </Field>
+          label="Day of the month"
+          hint={
+            collectionDay >= 29
+              ? "In shorter months it's taken on the last day."
+              : "Usually the same as the date above."
+          }
+          error={errors.collectionDay?.message}
+        >
+          <Input
+            id="collectionDay"
+            inputMode="numeric"
+            className="w-24"
+            {...register("collectionDay")}
+          />
+        </Field>
+      )}
 
       <Field id="method" label="How it's paid" error={errors.method?.message}>
         <Controller
@@ -249,27 +258,31 @@ export function BillForm({
         />
       </Field>
 
-      <Field
-        id="renewalOn"
-        label="Renews or contract ends (optional)"
-        hint={
-          frequency === "annual"
-            ? "Leave empty and you'll hear about it four weeks before the next yearly payment."
-            : "You'll get a heads-up about four weeks before, to compare prices."
-        }
-        error={errors.renewalOn?.message}
-      >
-        <Input id="renewalOn" type="date" {...register("renewalOn")} />
-      </Field>
+      {!once && (
+        <>
+          <Field
+            id="renewalOn"
+            label="Renews or contract ends (optional)"
+            hint={
+              frequency === "annual"
+                ? "Leave empty and you'll hear about it four weeks before the next yearly payment."
+                : "You'll get a heads-up about four weeks before, to compare prices."
+            }
+            error={errors.renewalOn?.message}
+          >
+            <Input id="renewalOn" type="date" {...register("renewalOn")} />
+          </Field>
 
-      <Field
-        id="trialEndsOn"
-        label="Free trial ends (optional)"
-        hint="You'll get a reminder three days before, in case you'd rather cancel."
-        error={errors.trialEndsOn?.message}
-      >
-        <Input id="trialEndsOn" type="date" {...register("trialEndsOn")} />
-      </Field>
+          <Field
+            id="trialEndsOn"
+            label="Free trial ends (optional)"
+            hint="You'll get a reminder three days before, in case you'd rather cancel."
+            error={errors.trialEndsOn?.message}
+          >
+            <Input id="trialEndsOn" type="date" {...register("trialEndsOn")} />
+          </Field>
+        </>
+      )}
 
       <Field id="notes" label="Notes (optional)" error={errors.notes?.message}>
         <Textarea id="notes" rows={2} {...register("notes")} />

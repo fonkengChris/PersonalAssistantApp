@@ -1,0 +1,1 @@
+ALTER TYPE "public"."bill_frequency" ADD VALUE 'once';

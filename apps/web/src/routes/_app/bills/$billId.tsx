@@ -155,7 +155,11 @@ function BillScreen() {
         <CardContent>
           {events.length === 0 ? (
             <p className="text-muted-foreground text-sm">
-              {bill.active ? "Nothing in the next year." : "Paused, so nothing is planned."}
+              {!bill.active
+                ? "Paused, so nothing is planned."
+                : bill.frequency === "once"
+                  ? "This one-off payment has gone. Nothing more to plan."
+                  : "Nothing in the next year."}
             </p>
           ) : (
             <ul className="grid gap-2 text-sm">

@@ -4,6 +4,7 @@ import {
   billIntervalMonths,
   changePhrase,
   collections,
+  monthlyPence,
   nextCollectionDate,
   nominalDates,
   previousAmount,
@@ -233,5 +234,43 @@ describe("changed amounts", () => {
         now,
       ),
     ).toBeNull();
+  });
+});
+
+describe("one-off payments", () => {
+  const once = (startsOn: string): BillSchedule => ({
+    frequency: "once",
+    collectionDay: Number(startsOn.slice(8, 10)),
+    startsOn,
+  });
+
+  test("collected once, on its date", () => {
+    expect(upcomingCollections(once("2027-02-10"), HOLIDAYS, "2026-12-08")).toEqual([
+      { nominalOn: "2027-02-10", dueOn: "2027-02-10" },
+    ]);
+  });
+
+  test("moves off a bank holiday like any other", () => {
+    expect(nextCollectionDate(once("2027-03-26"), HOLIDAYS, "2026-12-08")).toEqual({
+      nominalOn: "2027-03-26",
+      dueOn: "2027-03-30",
+    });
+  });
+
+  test("nothing once it has gone", () => {
+    expect(nextCollectionDate(once("2026-11-20"), HOLIDAYS, "2026-12-08")).toBeNull();
+    expect(upcomingCollections(once("2026-11-20"), HOLIDAYS, "2026-12-08")).toEqual([]);
+  });
+
+  test("planned even beyond the 12-month horizon", () => {
+    expect(upcomingCollections(once("2028-06-01"), HOLIDAYS, "2026-12-08")).toHaveLength(1);
+    expect(nextCollectionDate(once("2028-06-01"), HOLIDAYS, "2026-12-08")?.dueOn).toBe(
+      "2028-06-01",
+    );
+  });
+
+  test("doesn't count towards the monthly figure", () => {
+    expect(monthlyPence({ frequency: "once", amountPence: 50_000 })).toBe(0);
+    expect(monthlyPence({ frequency: "annual", amountPence: 12_000 })).toBe(1_000);
   });
 });

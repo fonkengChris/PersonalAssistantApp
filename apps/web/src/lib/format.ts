@@ -43,13 +43,22 @@ const FREQ: Record<string, string> = {
   annual: "Once a year",
 };
 
-/** "Monthly on the 25th", "Every 6 months on the 5th", "Once a year on 9 Mar". */
+/** "Monthly on the 25th", "Every 6 months on the 5th", "Once a year, March 9th", "One-off, 9 March 2027". */
 export function describeSchedule(b: {
   frequency: string;
   intervalMonths: number | null;
   collectionDay: number;
   startsOn: string;
 }): string {
+  if (b.frequency === "once") {
+    const date = new Intl.DateTimeFormat("en-GB", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    }).format(new Date(`${b.startsOn}T00:00:00Z`));
+    return `One-off, ${date}`;
+  }
   const day =
     b.collectionDay >= 29
       ? `${ordinal(b.collectionDay)} (or the month's last day)`

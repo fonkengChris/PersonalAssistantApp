@@ -216,6 +216,30 @@ describe.skipIf(!url)("accounts and bills API", () => {
     );
   });
 
+  test("a one-off payment gets a single collection, moved off a weekend", async () => {
+    const res = await send("POST", "/bills", alice, {
+      accountId,
+      name: "Car service",
+      amountPence: 24_000,
+      frequency: "once",
+      collectionDay: 16,
+      startsOn: "2027-01-16", // a Saturday
+      method: "manual",
+    });
+    expect(res.status).toBe(201);
+    const id = ((await res.json()) as { id: string }).id;
+    const d = await detail(id);
+    expect(d.events).toHaveLength(1);
+    expect(d.events[0]).toMatchObject({ nominalOn: "2027-01-16", dueOn: "2027-01-18" });
+
+    // Moving the date replaces the one collection.
+    expect((await send("PATCH", `/bills/${id}`, alice, { startsOn: "2027-02-12" })).status).toBe(
+      200,
+    );
+    expect((await detail(id)).events.map((e) => e.dueOn)).toEqual(["2027-02-12"]);
+    expect((await send("DELETE", `/bills/${id}`, alice)).status).toBe(200);
+  });
+
   test("user B can't see, change, delete or attach to user A's bills and accounts", async () => {
     expect((await request(`/bills/${billId}`, bob)).status).toBe(404);
     expect((await send("PATCH", `/bills/${billId}`, bob, { amountPence: 1 })).status).toBe(404);

@@ -1,4 +1,4 @@
-import { billIntervalMonths, changePhrase, formatPence } from "@pa/shared";
+import { changePhrase, formatPence, monthlyPence } from "@pa/shared";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronRight, Plus } from "lucide-react";
@@ -55,10 +55,8 @@ function Bills() {
   const groups = accounts.data
     .map((account) => {
       const rows = bills.data.bills.filter((b) => b.accountId === account.id);
-      // A rough monthly figure, in whole pence (annual bills count a twelfth each month).
-      const perMonth = rows
-        .filter((b) => b.active)
-        .reduce((sum, b) => sum + Math.round(b.amountPence / billIntervalMonths(b)), 0);
+      // A rough monthly figure (annual bills count a twelfth; one-off payments don't count).
+      const perMonth = rows.filter((b) => b.active).reduce((sum, b) => sum + monthlyPence(b), 0);
       return { account, rows, perMonth };
     })
     .filter((g) => g.rows.length > 0);
@@ -67,7 +65,7 @@ function Bills() {
     <Page title="Bills" intro="What's leaving each account, and when.">
       <div className="flex gap-2">
         <Link to="/bills/new" className={buttonVariants({ className: "flex-1" })}>
-          <Plus aria-hidden /> Add a bill
+          <Plus aria-hidden /> Add a bill or payment
         </Link>
         <Link to="/bills/accounts" className={buttonVariants({ variant: "outline" })}>
           Accounts
@@ -125,7 +123,9 @@ function Bills() {
                           {b.next.dueOn !== b.next.nominalOn && " (moved)"}
                         </span>
                       ) : (
-                        <Badge variant="secondary">Paused</Badge>
+                        <Badge variant="secondary">
+                          {b.frequency === "once" && b.active ? "Done" : "Paused"}
+                        </Badge>
                       )}
                     </div>
                     <ChevronRight className="text-muted-foreground size-4 shrink-0" aria-hidden />
